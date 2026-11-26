@@ -1,0 +1,6 @@
+{
+  "name": "IGN Trailer Index",
+  "description": "A clean, minimalist movie trailer browser pulling official trailers from the IGN Movie Trailers YouTube channel.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
