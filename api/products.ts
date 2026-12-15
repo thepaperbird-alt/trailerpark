@@ -1,5 +1,5 @@
 import type {IncomingMessage, ServerResponse} from 'node:http';
-import {getProductTrailersFeed} from '../lib/feeds';
+import {getProductTrailersFeed} from './_feeds.js';
 
 interface ApiRequest extends IncomingMessage {
   query?: Record<string, string | string[] | undefined>;

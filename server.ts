@@ -5,7 +5,7 @@ import {
   getGameTrailersFeed,
   getMovieTrailersFeed,
   getProductTrailersFeed,
-} from './lib/feeds';
+} from './api/_feeds.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);

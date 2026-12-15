@@ -1,4 +1,49 @@
-import type {MediaFormat, TrailerItem, TrailersResponse} from '../src/types';
+export type MediaFormat = 'Movie' | 'Series' | 'Game' | 'Product';
+
+export interface TrailerItem {
+  id: string;
+  title: string;
+  rawTitle: string;
+  trailerType: string;
+  category: string;
+  format: MediaFormat;
+  brand?: string;
+  platforms?: string[];
+  isXbox?: boolean;
+  releaseDate: string;
+  releaseDateIso: string | null;
+  releaseYear: number | null;
+  isReleasedHint: boolean | null;
+  cast: string[];
+  thumbnailUrl: string;
+  thumbnailFallbackUrl: string;
+  duration: string;
+  viewsText: string;
+  viewCount: number;
+  publishedText: string;
+  publishedAt: string | null;
+  description: string;
+  youtubeUrl: string;
+}
+
+export interface TrailersResponse {
+  channelName: string;
+  channelHandle: string;
+  channelUrl: string;
+  fetchedAt: string;
+  totalScanned: number;
+  totalOfficialTrailers: number;
+  genres: string[];
+  trailers: TrailerItem[];
+}
+
+const YT_HEADERS = {
+  'User-Agent':
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+  'Accept-Language': 'en-US,en;q=0.9',
+  Cookie: 'SOCS=CAESEwgDEgk0ODE3Nzk3MjQaAmVuIAEaBgiA_LyaBg',
+};
+
 
 const MOVIE_CHANNEL_HANDLE = '@IGNMovieTrailers';
 const MOVIE_CHANNEL_URL = `https://www.youtube.com/${MOVIE_CHANNEL_HANDLE}`;
@@ -885,9 +930,27 @@ function extractItemsFromContainerList(items: unknown[], out: RawVideo[]): strin
   return nextToken;
 }
 
-async function fetchRssMetadata(channelId: string): Promise<Map<string, VideoDetailMeta>> {
-  const map = new Map<string, VideoDetailMeta>();
-  if (!/^UC[A-Za-z0-9_-]{18,32}$/.test(channelId)) return map;
+interface RssFeedResult {
+  metaMap: Map<string, VideoDetailMeta>;
+  videos: RawVideo[];
+}
+
+function formatRelativeFromIso(iso: string | null): string {
+  if (!iso) return '';
+  const ts = Date.parse(iso);
+  if (Number.isNaN(ts)) return '';
+  const diffDays = Math.max(0, Math.floor((Date.now() - ts) / 86_400_000));
+  if (diffDays === 0) return 'today';
+  if (diffDays < 7) return `${diffDays}d ago`;
+  if (diffDays < 30) return `${Math.floor(diffDays / 7)}w ago`;
+  if (diffDays < 365) return `${Math.floor(diffDays / 30)}mo ago`;
+  return `${Math.floor(diffDays / 365)}y ago`;
+}
+
+async function fetchRssFeed(channelId: string): Promise<RssFeedResult> {
+  const metaMap = new Map<string, VideoDetailMeta>();
+  const videos: RawVideo[] = [];
+  if (!/^UC[A-Za-z0-9_-]{18,32}$/.test(channelId)) return {metaMap, videos};
 
   try {
     const controller = new AbortController();
@@ -900,7 +963,7 @@ async function fetchRssMetadata(channelId: string): Promise<Map<string, VideoDet
       signal: controller.signal,
     });
     clearTimeout(timer);
-    if (!res.ok) return map;
+    if (!res.ok) return {metaMap, videos};
 
     const xml = await res.text();
     const entries = xml.matchAll(/<entry>([\s\S]*?)<\/entry>/g);
@@ -908,16 +971,28 @@ async function fetchRssMetadata(channelId: string): Promise<Map<string, VideoDet
       const block = match[1];
       const id = block.match(/<yt:videoId>([^<]+)<\/yt:videoId>/)?.[1]?.trim();
       if (!id || !YOUTUBE_VIDEO_ID_RE.test(id)) continue;
+      const rawTitle = decodeXmlEntities(block.match(/<title>([\s\S]*?)<\/title>/)?.[1] || '').trim();
       const publishedAt = block.match(/<published>([^<]+)<\/published>/)?.[1]?.trim() || null;
       const rawDesc = block.match(/<media:description>([\s\S]*?)<\/media:description>/)?.[1] || '';
+      const viewsRaw = block.match(/<media:statistics[^>]*views="(\d+)"/)?.[1] || '';
       const description = decodeXmlEntities(rawDesc).replace(/\s+/g, ' ').trim();
-      map.set(id, {publishedAt, description});
+      metaMap.set(id, {publishedAt, description});
+      if (rawTitle) {
+        videos.push({
+          id,
+          rawTitle,
+          viewsText: viewsRaw,
+          publishedText: formatRelativeFromIso(publishedAt),
+          duration: '',
+          orderIndex: videos.length,
+        });
+      }
     }
   } catch {
-    // Optional enrichment layer
+    // Non-fatal
   }
 
-  return map;
+  return {metaMap, videos};
 }
 
 async function enrichVideoDetails(
@@ -932,10 +1007,11 @@ async function enrichVideoDetails(
   if (missingIds.length === 0) return;
 
   const CONCURRENCY = 16;
+  const deadline = Date.now() + 5500;
   let cursor = 0;
 
   async function worker() {
-    while (cursor < missingIds.length) {
+    while (cursor < missingIds.length && Date.now() < deadline) {
       const idx = cursor++;
       const videoId = missingIds[idx];
       try {
@@ -1011,45 +1087,41 @@ interface ChannelFetchConfig {
 }
 
 async function fetchChannelTrailers(config: ChannelFetchConfig): Promise<TrailersResponse> {
-  const headers = {
-    'User-Agent':
-      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
-    'Accept-Language': 'en-US,en;q=0.9',
-  };
+  const headers = YT_HEADERS;
+  const rssPromise = fetchRssFeed(config.defaultChannelId);
 
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 12000);
-  const pageRes = await fetch(config.videosUrl, {headers, signal: controller.signal});
-  clearTimeout(timeout);
-
-  if (!pageRes.ok) {
-    throw new Error(`YouTube channel request returned HTTP ${pageRes.status}`);
-  }
-
-  const html = await pageRes.text();
-  const apiKey = html.match(/"INNERTUBE_API_KEY":"([^"]+)"/)?.[1] || '';
-  const clientVersion = html.match(/"INNERTUBE_CLIENT_VERSION":"([^"]+)"/)?.[1] || '2.20261123.08.00';
-  const dataMatch = html.match(/var ytInitialData = (\{.+?\});<\/script>/);
-  if (!dataMatch) {
-    throw new Error('Could not parse YouTube channel catalog payload.');
-  }
-
-  const ytData = JSON.parse(dataMatch[1]);
-  const channelId: string =
-    ytData?.metadata?.channelMetadataRenderer?.externalId || config.defaultChannelId;
-  const channelName: string =
-    ytData?.metadata?.channelMetadataRenderer?.title || config.fallbackName;
-
-  const tabs: any[] = ytData?.contents?.twoColumnBrowseResultsRenderer?.tabs || [];
-  const videosTab =
-    tabs.find((t) => t?.tabRenderer?.selected && t?.tabRenderer?.content?.richGridRenderer) ||
-    tabs.find((t) => t?.tabRenderer?.content?.richGridRenderer);
-  const initialContents: unknown[] = videosTab?.tabRenderer?.content?.richGridRenderer?.contents || [];
-
+  let apiKey = '';
+  let clientVersion = '2.20261123.08.00';
+  let channelName = config.fallbackName;
   const rawVideos: RawVideo[] = [];
-  let continuationToken = extractItemsFromContainerList(initialContents, rawVideos);
+  let continuationToken: string | null = null;
 
-  const rssPromise = fetchRssMetadata(channelId);
+  try {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 9000);
+    const pageRes = await fetch(config.videosUrl, {headers, signal: controller.signal});
+    clearTimeout(timeout);
+
+    if (pageRes.ok) {
+      const html = await pageRes.text();
+      apiKey = html.match(/"INNERTUBE_API_KEY":"([^"]+)"/)?.[1] || '';
+      clientVersion = html.match(/"INNERTUBE_CLIENT_VERSION":"([^"]+)"/)?.[1] || clientVersion;
+      const dataMatch = html.match(/var ytInitialData = (\{.+?\});<\/script>/);
+      if (dataMatch) {
+        const ytData = JSON.parse(dataMatch[1]);
+        channelName = ytData?.metadata?.channelMetadataRenderer?.title || channelName;
+        const tabs: any[] = ytData?.contents?.twoColumnBrowseResultsRenderer?.tabs || [];
+        const videosTab =
+          tabs.find((t) => t?.tabRenderer?.selected && t?.tabRenderer?.content?.richGridRenderer) ||
+          tabs.find((t) => t?.tabRenderer?.content?.richGridRenderer);
+        const initialContents: unknown[] =
+          videosTab?.tabRenderer?.content?.richGridRenderer?.contents || [];
+        continuationToken = extractItemsFromContainerList(initialContents, rawVideos);
+      }
+    }
+  } catch {
+    // Fall back to official YouTube Atom RSS feed below
+  }
 
   for (let page = 0; page < config.continuationPages && continuationToken && apiKey; page++) {
     try {
@@ -1088,6 +1160,14 @@ async function fetchChannelTrailers(config: ChannelFetchConfig): Promise<Trailer
     } catch {
       break;
     }
+  }
+
+  const rssResult = await rssPromise;
+  if (rawVideos.length === 0 && rssResult.videos.length > 0) {
+    rawVideos.push(...rssResult.videos);
+  }
+  if (rawVideos.length === 0) {
+    throw new Error(`Could not load videos from ${config.channelHandle}.`);
   }
 
   interface DedupEntry {
@@ -1151,13 +1231,15 @@ async function fetchChannelTrailers(config: ChannelFetchConfig): Promise<Trailer
     .sort((a, b) => a.orderIndex - b.orderIndex)
     .slice(0, 130);
 
-  const detailMap = await rssPromise;
-  await enrichVideoDetails(
-    deduped.map((entry) => entry.raw.id),
-    apiKey,
-    clientVersion,
-    detailMap,
-  );
+  const detailMap = rssResult.metaMap;
+  if (apiKey) {
+    await enrichVideoDetails(
+      deduped.map((entry) => entry.raw.id),
+      apiKey,
+      clientVersion,
+      detailMap,
+    );
+  }
 
   const trailers: TrailerItem[] = deduped.map(({raw, parsed, viewCount}) => {
     const detail = detailMap.get(raw.id);
@@ -1222,27 +1304,28 @@ const productCache: CacheState = {
 
 interface ProductChannelSource {
   handle: string;
+  channelId: string;
   brand: string;
   defaultCategory: string;
 }
 
 const PRODUCT_CHANNELS: ProductChannelSource[] = [
-  {handle: '@Apple', brand: 'Apple', defaultCategory: 'Gadgets'},
-  {handle: '@madebygoogle', brand: 'Google', defaultCategory: 'Gadgets'},
-  {handle: '@NothingTechnology', brand: 'Nothing', defaultCategory: 'Gadgets'},
-  {handle: '@Samsung', brand: 'Samsung', defaultCategory: 'Gadgets'},
-  {handle: '@DJI', brand: 'DJI', defaultCategory: 'Cameras'},
-  {handle: '@Insta360', brand: 'Insta360', defaultCategory: 'Cameras'},
-  {handle: '@Razer', brand: 'Razer', defaultCategory: 'Gadgets'},
-  {handle: '@Garmin', brand: 'Garmin', defaultCategory: 'Gadgets'},
-  {handle: '@FrameworkComputer', brand: 'Framework', defaultCategory: 'Gadgets'},
-  {handle: '@Notion', brand: 'Notion', defaultCategory: 'Apps'},
-  {handle: '@Framer', brand: 'Framer', defaultCategory: 'Software'},
-  {handle: '@Figma', brand: 'Figma', defaultCategory: 'Software'},
-  {handle: '@RaycastApp', brand: 'Raycast', defaultCategory: 'Apps'},
-  {handle: '@OpenAI', brand: 'OpenAI', defaultCategory: 'AI'},
-  {handle: '@Canva', brand: 'Canva', defaultCategory: 'Software'},
-  {handle: '@TheBrowserCompany', brand: 'Browser Co.', defaultCategory: 'Apps'},
+  {handle: '@Apple', channelId: 'UCE_M8A5yxnLfW0KghEeajjw', brand: 'Apple', defaultCategory: 'Gadgets'},
+  {handle: '@madebygoogle', channelId: 'UCIG1k8umaCIIrujZPzZPIMA', brand: 'Google', defaultCategory: 'Gadgets'},
+  {handle: '@NothingTechnology', channelId: 'UCuVQmkiETvqmLviDcBtQw4A', brand: 'Nothing', defaultCategory: 'Gadgets'},
+  {handle: '@Samsung', channelId: 'UCWwgaK7x0_FR1goeSRazfsQ', brand: 'Samsung', defaultCategory: 'Gadgets'},
+  {handle: '@DJI', channelId: 'UCsNGtpqGsyw0U6qEG-WHadA', brand: 'DJI', defaultCategory: 'Cameras'},
+  {handle: '@Insta360', channelId: 'UC3qWcF49rv8VMZO7Vg6kj5w', brand: 'Insta360', defaultCategory: 'Cameras'},
+  {handle: '@Razer', channelId: 'UCOsLfEqAwim8MFOhPddwwFw', brand: 'Razer', defaultCategory: 'Gadgets'},
+  {handle: '@Garmin', channelId: 'UC6vopISsINRLQ8seRlI_LtA', brand: 'Garmin', defaultCategory: 'Gadgets'},
+  {handle: '@FrameworkComputer', channelId: 'UCDiKw3GnFIwyNJBzhCoRI-Q', brand: 'Framework', defaultCategory: 'Gadgets'},
+  {handle: '@Notion', channelId: 'UCoSvlWS5XcwaSzIcbuJ-Ysg', brand: 'Notion', defaultCategory: 'Apps'},
+  {handle: '@Framer', channelId: 'UCW5gUZ7lKGrAbLOkHv2xfbw', brand: 'Framer', defaultCategory: 'Software'},
+  {handle: '@Figma', channelId: 'UCQsVmhSa4X-G3lHlUtejzLA', brand: 'Figma', defaultCategory: 'Software'},
+  {handle: '@RaycastApp', channelId: 'UCPvOHaaP9E6FqSqG1NMV_Hw', brand: 'Raycast', defaultCategory: 'Apps'},
+  {handle: '@OpenAI', channelId: 'UCXZCJLdBC09xxGZ6gcdrc6A', brand: 'OpenAI', defaultCategory: 'AI'},
+  {handle: '@Canva', channelId: 'UCEDLeLo3HNQZiJOTR2svg2A', brand: 'Canva', defaultCategory: 'Software'},
+  {handle: '@TheBrowserCompany', channelId: 'UCT5qXmLacW_a4DE-3EgeOiQ', brand: 'Browser Co.', defaultCategory: 'Apps'},
 ];
 
 function parseDurationSeconds(duration: string): number {
@@ -1444,11 +1527,7 @@ function classifyProductCategory(
 }
 
 async function fetchProductTrailers(): Promise<TrailersResponse> {
-  const headers = {
-    'User-Agent':
-      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
-    'Accept-Language': 'en-US,en;q=0.9',
-  };
+  const headers = YT_HEADERS;
 
   interface ProductCandidate {
     item: TrailerItem;
@@ -1465,26 +1544,37 @@ async function fetchProductTrailers(): Promise<TrailersResponse> {
       try {
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), 9000);
-        const res = await fetch(`https://www.youtube.com/${source.handle}/videos`, {
-          headers,
-          signal: controller.signal,
-        });
-        clearTimeout(timer);
-        if (!res.ok) return;
-
-        const html = await res.text();
-        const dataMatch = html.match(/var ytInitialData = (\{.+?\});<\/script>/);
-        if (!dataMatch) return;
-
-        const ytData = JSON.parse(dataMatch[1]);
-        const tabs: any[] = ytData?.contents?.twoColumnBrowseResultsRenderer?.tabs || [];
-        const videosTab =
-          tabs.find((t) => t?.tabRenderer?.selected && t?.tabRenderer?.content?.richGridRenderer) ||
-          tabs.find((t) => t?.tabRenderer?.content?.richGridRenderer);
-        const contents: unknown[] = videosTab?.tabRenderer?.content?.richGridRenderer?.contents || [];
-
         const rawVideos: RawVideo[] = [];
-        extractItemsFromContainerList(contents, rawVideos);
+        try {
+          const res = await fetch(`https://www.youtube.com/${source.handle}/videos`, {
+            headers,
+            signal: controller.signal,
+          });
+          clearTimeout(timer);
+          if (res.ok) {
+            const html = await res.text();
+            const dataMatch = html.match(/var ytInitialData = (\{.+?\});<\/script>/);
+            if (dataMatch) {
+              const ytData = JSON.parse(dataMatch[1]);
+              const tabs: any[] = ytData?.contents?.twoColumnBrowseResultsRenderer?.tabs || [];
+              const videosTab =
+                tabs.find((t) => t?.tabRenderer?.selected && t?.tabRenderer?.content?.richGridRenderer) ||
+                tabs.find((t) => t?.tabRenderer?.content?.richGridRenderer);
+              const contents: unknown[] =
+                videosTab?.tabRenderer?.content?.richGridRenderer?.contents || [];
+              extractItemsFromContainerList(contents, rawVideos);
+            }
+          }
+        } catch {
+          clearTimeout(timer);
+        }
+
+        let fromRss = false;
+        if (rawVideos.length === 0 && source.channelId) {
+          const rss = await fetchRssFeed(source.channelId);
+          rawVideos.push(...rss.videos);
+          fromRss = true;
+        }
         totalScanned += rawVideos.length;
 
         let keptFromChannel = 0;
@@ -1493,9 +1583,9 @@ async function fetchProductTrailers(): Promise<TrailersResponse> {
           if (seenVideoIds.has(raw.id)) continue;
           seenVideoIds.add(raw.id);
 
-          // Short product reveal trailers only: 20s to 4m30s
+          // Short product reveal trailers only: 20s to 4m30s (RSS entries lack duration, so allow them if title passes)
           const durationSec = parseDurationSeconds(raw.duration);
-          if (durationSec < 20 || durationSec > 270) continue;
+          if (!fromRss && (durationSec < 20 || durationSec > 270)) continue;
 
           if (isExcludedProductVideo(raw.rawTitle)) continue;
 

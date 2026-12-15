@@ -4,7 +4,13 @@
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "functions": {
-    "api/*.ts": {
+    "api/trailers.ts": {
+      "maxDuration": 30
+    },
+    "api/games.ts": {
+      "maxDuration": 30
+    },
+    "api/products.ts": {
       "maxDuration": 30
     }
   },
