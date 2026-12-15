@@ -2,10 +2,35 @@ import {ExternalLink, RefreshCw} from 'lucide-react';
 import {useCallback, useEffect, useMemo, useState} from 'react';
 import {FloatingPlayer} from './components/FloatingPlayer';
 import {GenreFilterBar} from './components/GenreFilterBar';
-import {HeroShowcase} from './components/HeroShowcase';
+import {OfflineIndicator} from './components/OfflineIndicator';
+import {PWAInstallButton} from './components/PWAInstallButton';
 import {TopBar} from './components/TopBar';
 import {TrailerCard} from './components/TrailerCard';
-import type {NavSection, TrailerItem, TrailersResponse} from './types';
+import type {
+  GamePlatformFilter,
+  GameReleaseFilter,
+  NavSection,
+  TrailerItem,
+  TrailersResponse,
+} from './types';
+
+const VALID_SECTIONS: NavSection[] = [
+  'released',
+  'upcoming',
+  'movies',
+  'series',
+  'games',
+  'products',
+];
+
+function getNavFromPathname(): NavSection {
+  if (typeof window === 'undefined') return 'released';
+  const segment = window.location.pathname.replace(/^\/+|\/+$/g, '').toLowerCase();
+  if ((VALID_SECTIONS as string[]).includes(segment)) {
+    return segment as NavSection;
+  }
+  return 'released';
+}
 
 function getTodayLocalIso(): string {
   const now = new Date();
@@ -43,9 +68,7 @@ function isUpcomingOnDate(item: TrailerItem, todayIso: string): boolean {
 
 function LoadingSkeleton() {
   return (
-    <div className="space-y-9 animate-pulse" aria-label="Loading official trailers">
-      <div className="aspect-[16/9] rounded-xl bg-zinc-100 lg:aspect-auto lg:h-[420px]" />
-
+    <div className="space-y-8 animate-pulse" aria-label="Loading official trailers">
       <div className="flex gap-2 border-y border-zinc-100 py-4">
         {Array.from({length: 7}).map((_, idx) => (
           <div key={idx} className="h-8 w-20 rounded-lg bg-zinc-100" />
@@ -53,7 +76,7 @@ function LoadingSkeleton() {
       </div>
 
       <div className="grid grid-cols-1 gap-x-5 gap-y-8 sm:grid-cols-2 lg:grid-cols-4">
-        {Array.from({length: 8}).map((_, idx) => (
+        {Array.from({length: 12}).map((_, idx) => (
           <div key={idx} className="space-y-2.5">
             <div className="aspect-[16/10] rounded-lg bg-zinc-100" />
             <div className="flex justify-between gap-4">
@@ -68,26 +91,59 @@ function LoadingSkeleton() {
   );
 }
 
-export default function App() {
-  const [data, setData] = useState<TrailersResponse | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+const GAME_RELEASE_OPTIONS: {id: GameReleaseFilter; label: string}[] = [
+  {id: 'all', label: 'All'},
+  {id: 'released', label: 'Released'},
+  {id: 'unreleased', label: 'Unreleased'},
+];
 
-  const [activeNav, setActiveNav] = useState<NavSection>('released');
+const GAME_PLATFORM_OPTIONS: {id: GamePlatformFilter; label: string}[] = [
+  {id: 'xbox', label: 'Xbox'},
+  {id: 'all', label: 'All platforms'},
+];
+
+export default function App() {
+  const [movieData, setMovieData] = useState<TrailersResponse | null>(null);
+  const [movieLoading, setMovieLoading] = useState(true);
+  const [movieError, setMovieError] = useState<string | null>(null);
+
+  const [gameData, setGameData] = useState<TrailersResponse | null>(null);
+  const [gameLoading, setGameLoading] = useState(false);
+  const [gameError, setGameError] = useState<string | null>(null);
+
+  const [productData, setProductData] = useState<TrailersResponse | null>(null);
+  const [productLoading, setProductLoading] = useState(false);
+  const [productError, setProductError] = useState<string | null>(null);
+
+  const [refreshing, setRefreshing] = useState(false);
+
+  const [activeNav, setActiveNav] = useState<NavSection>(() => getNavFromPathname());
   const [selectionDayIso, setSelectionDayIso] = useState<string>(() => getTodayLocalIso());
   const [selectedGenre, setSelectedGenre] = useState<string>('All');
+  const [gameReleaseFilter, setGameReleaseFilter] = useState<GameReleaseFilter>('all');
+  const [gamePlatformFilter, setGamePlatformFilter] = useState<GamePlatformFilter>('xbox');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [activeTrailer, setActiveTrailer] = useState<TrailerItem | null>(null);
 
-  const loadTrailers = useCallback(async (forceRefresh = false) => {
+  // Sync browser back/forward navigation with section state
+  useEffect(() => {
+    const handlePopState = () => {
+      setActiveNav(getNavFromPathname());
+      setSelectedGenre('All');
+      setSelectionDayIso(getTodayLocalIso());
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
+  const loadMovies = useCallback(async (forceRefresh = false) => {
     try {
       if (forceRefresh) {
         setRefreshing(true);
       } else {
-        setLoading(true);
+        setMovieLoading(true);
       }
-      setError(null);
+      setMovieError(null);
       setSelectionDayIso(getTodayLocalIso());
 
       const url = forceRefresh ? '/api/trailers?refresh=1' : '/api/trailers';
@@ -98,32 +154,168 @@ export default function App() {
       }
 
       const payload = (await res.json()) as TrailersResponse;
-      setData(payload);
+      setMovieData(payload);
     } catch (err) {
-      setError(
+      setMovieError(
         err instanceof Error
           ? err.message
           : 'Could not reach IGN Movie Trailers right now.',
       );
     } finally {
-      setLoading(false);
+      setMovieLoading(false);
+      setRefreshing(false);
+    }
+  }, []);
+
+  const loadGames = useCallback(async (forceRefresh = false) => {
+    try {
+      if (forceRefresh) {
+        setRefreshing(true);
+      } else {
+        setGameLoading(true);
+      }
+      setGameError(null);
+      setSelectionDayIso(getTodayLocalIso());
+
+      const url = forceRefresh ? '/api/games?refresh=1' : '/api/games';
+      const res = await fetch(url);
+      if (!res.ok) {
+        const body = (await res.json().catch(() => null)) as {error?: string} | null;
+        throw new Error(body?.error || `Request failed (${res.status})`);
+      }
+
+      const payload = (await res.json()) as TrailersResponse;
+      setGameData(payload);
+    } catch (err) {
+      setGameError(
+        err instanceof Error
+          ? err.message
+          : 'Could not reach IGN GameTrailers right now.',
+      );
+    } finally {
+      setGameLoading(false);
+      setRefreshing(false);
+    }
+  }, []);
+
+  const loadProducts = useCallback(async (forceRefresh = false) => {
+    try {
+      if (forceRefresh) {
+        setRefreshing(true);
+      } else {
+        setProductLoading(true);
+      }
+      setProductError(null);
+      setSelectionDayIso(getTodayLocalIso());
+
+      const url = forceRefresh ? '/api/products?refresh=1' : '/api/products';
+      const res = await fetch(url);
+      if (!res.ok) {
+        const body = (await res.json().catch(() => null)) as {error?: string} | null;
+        throw new Error(body?.error || `Request failed (${res.status})`);
+      }
+
+      const payload = (await res.json()) as TrailersResponse;
+      setProductData(payload);
+    } catch (err) {
+      setProductError(
+        err instanceof Error
+          ? err.message
+          : 'Could not load product reveal trailers right now.',
+      );
+    } finally {
+      setProductLoading(false);
       setRefreshing(false);
     }
   }, []);
 
   useEffect(() => {
-    void loadTrailers(false);
-  }, [loadTrailers]);
+    void loadMovies(false);
+  }, [loadMovies]);
+
+  useEffect(() => {
+    if (activeNav === 'games' && !gameData && !gameLoading && !gameError) {
+      void loadGames(false);
+    }
+  }, [activeNav, gameData, gameLoading, gameError, loadGames]);
+
+  useEffect(() => {
+    if (activeNav === 'products' && !productData && !productLoading && !productError) {
+      void loadProducts(false);
+    }
+  }, [activeNav, productData, productLoading, productError, loadProducts]);
 
   const handleSelectNav = (nav: NavSection) => {
     setSelectionDayIso(getTodayLocalIso());
     setActiveNav(nav);
+    setSelectedGenre('All');
+    const targetPath = nav === 'released' ? '/' : `/${nav}`;
+    if (window.location.pathname !== targetPath) {
+      window.history.pushState(null, '', targetPath);
+    }
     window.scrollTo({top: 0, behavior: 'smooth'});
   };
 
-  const allTrailers = data?.trailers ?? [];
+  const isGamesTab = activeNav === 'games';
+  const isProductsTab = activeNav === 'products';
+
+  const activeFeedData = isProductsTab
+    ? productData
+    : isGamesTab
+      ? gameData
+      : movieData;
+  const isLoading = isProductsTab
+    ? productLoading && !productData
+    : isGamesTab
+      ? gameLoading && !gameData
+      : movieLoading && !movieData;
+  const activeError = isProductsTab
+    ? productError
+    : isGamesTab
+      ? gameError
+      : movieError;
 
   const sectionScopedTrailers = useMemo(() => {
+    if (isProductsTab) {
+      return productData?.trailers ?? [];
+    }
+
+    if (isGamesTab) {
+      const games = gameData?.trailers ?? [];
+      const platformScoped =
+        gamePlatformFilter === 'xbox' ? games.filter((g) => g.isXbox) : games;
+
+      if (gameReleaseFilter === 'released') {
+        return platformScoped
+          .filter((g) => isReleasedOnDate(g, selectionDayIso))
+          .sort((a, b) => {
+            const dateA = a.releaseDateIso || '0000-00-00';
+            const dateB = b.releaseDateIso || '0000-00-00';
+            if (dateA !== dateB) return dateB.localeCompare(dateA);
+            return b.viewCount - a.viewCount;
+          });
+      }
+
+      if (gameReleaseFilter === 'unreleased') {
+        return platformScoped
+          .filter((g) => isUpcomingOnDate(g, selectionDayIso))
+          .sort((a, b) => {
+            const dateA = a.releaseDateIso || '9999-12-31';
+            const dateB = b.releaseDateIso || '9999-12-31';
+            if (dateA !== dateB) return dateA.localeCompare(dateB);
+            return b.viewCount - a.viewCount;
+          });
+      }
+
+      return [...platformScoped].sort((a, b) => {
+        if (Boolean(a.isXbox) !== Boolean(b.isXbox)) {
+          return a.isXbox ? -1 : 1;
+        }
+        return 0;
+      });
+    }
+
+    const allTrailers = movieData?.trailers ?? [];
     if (activeNav === 'released') {
       return allTrailers
         .filter((t) => isReleasedOnDate(t, selectionDayIso))
@@ -148,7 +340,17 @@ export default function App() {
       return allTrailers.filter((t) => t.format === 'Movie');
     }
     return allTrailers.filter((t) => t.format === 'Series');
-  }, [allTrailers, activeNav, selectionDayIso]);
+  }, [
+    isProductsTab,
+    productData,
+    isGamesTab,
+    gameData,
+    gamePlatformFilter,
+    gameReleaseFilter,
+    movieData,
+    activeNav,
+    selectionDayIso,
+  ]);
 
   const countsByGenre = useMemo(() => {
     const counts: Record<string, number> = {};
@@ -182,21 +384,12 @@ export default function App() {
         item.category.toLowerCase().includes(q) ||
         item.releaseDate.toLowerCase().includes(q) ||
         item.trailerType.toLowerCase().includes(q) ||
+        (item.brand && item.brand.toLowerCase().includes(q)) ||
+        (item.platforms && item.platforms.some((p) => p.toLowerCase().includes(q))) ||
         item.cast.some((actor) => actor.toLowerCase().includes(q))
       );
     });
   }, [sectionScopedTrailers, selectedGenre, searchQuery]);
-
-  const featuredHeroList = useMemo(() => {
-    const pool = [...sectionScopedTrailers];
-    const topPopular = pool
-      .slice(0, 24)
-      .sort((a, b) => b.viewCount - a.viewCount)
-      .slice(0, 4);
-    return topPopular.length > 0 ? topPopular : pool.slice(0, 4);
-  }, [sectionScopedTrailers]);
-
-  const showHero = selectedGenre === 'All' && searchQuery.trim() === '';
 
   const activeIndex = activeTrailer
     ? visibleTrailers.findIndex((t) => t.id === activeTrailer.id)
@@ -214,7 +407,32 @@ export default function App() {
     }
   };
 
-  const hasActiveFilter = selectedGenre !== 'All' || searchQuery.trim() !== '';
+  const handleRefresh = () => {
+    if (isProductsTab) {
+      void loadProducts(true);
+    } else if (isGamesTab) {
+      void loadGames(true);
+    } else {
+      void loadMovies(true);
+    }
+  };
+
+  const hasActiveFilter =
+    selectedGenre !== 'All' ||
+    searchQuery.trim() !== '' ||
+    (isGamesTab && (gameReleaseFilter !== 'all' || gamePlatformFilter !== 'xbox'));
+
+  const sourceUrl = isProductsTab
+    ? null
+    : isGamesTab
+      ? gameData?.channelUrl || 'https://www.youtube.com/@GameTrailers'
+      : movieData?.channelUrl || 'https://www.youtube.com/@IGNMovieTrailers';
+
+  const sourceLabel = isProductsTab
+    ? 'Official brand channels (Apple, Google, Nothing, DJI, Notion, Framer, OpenAI & more)'
+    : isGamesTab
+      ? 'youtube.com/@GameTrailers'
+      : 'youtube.com/@IGNMovieTrailers';
 
   return (
     <div className="flex min-h-screen flex-col bg-white text-zinc-950">
@@ -225,20 +443,20 @@ export default function App() {
         onSearchChange={setSearchQuery}
       />
 
-      <main className="mx-auto w-full max-w-[1380px] flex-1 px-4 py-7 sm:px-6 lg:px-8 lg:py-8">
-        {loading ? (
+      <main className="mx-auto w-full max-w-[1380px] flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-7">
+        {isLoading ? (
           <LoadingSkeleton />
-        ) : error && !data ? (
+        ) : activeError && !activeFeedData ? (
           <div className="mx-auto my-20 max-w-md rounded-xl border border-zinc-200 bg-zinc-50/70 p-8 text-center">
             <p className="text-sm font-semibold text-zinc-950">
               Unable to load trailers
             </p>
             <p className="mt-2 font-mono text-xs leading-relaxed text-zinc-500">
-              {error}
+              {activeError}
             </p>
             <button
               type="button"
-              onClick={() => void loadTrailers(true)}
+              onClick={handleRefresh}
               className="mt-5 inline-flex cursor-pointer items-center gap-2 rounded-lg bg-zinc-950 px-4 py-2 font-mono text-xs text-white transition-colors hover:bg-zinc-800"
             >
               <RefreshCw className="h-3.5 w-3.5" />
@@ -246,25 +464,84 @@ export default function App() {
             </button>
           </div>
         ) : (
-          <div className="space-y-8">
-            {/* Full-width Featured Hero for current section */}
-            {showHero && featuredHeroList.length > 0 && (
-              <HeroShowcase
-                key={activeNav}
-                featured={featuredHeroList}
-                onPlay={setActiveTrailer}
+          <div className="space-y-7">
+            {/* Games Release & Platform Controls */}
+            {isGamesTab && (
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <div
+                  role="group"
+                  aria-label="Game release status"
+                  className="inline-flex items-center gap-1 rounded-lg border border-zinc-200 bg-zinc-50/80 p-1"
+                >
+                  {GAME_RELEASE_OPTIONS.map((opt) => {
+                    const active = gameReleaseFilter === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => {
+                          setSelectionDayIso(getTodayLocalIso());
+                          setGameReleaseFilter(opt.id);
+                        }}
+                        aria-pressed={active}
+                        className={`h-7 cursor-pointer whitespace-nowrap rounded-md px-3 font-mono text-[11.5px] transition-colors ${
+                          active
+                            ? 'bg-white font-medium text-zinc-950 shadow-xs'
+                            : 'text-zinc-500 hover:text-zinc-950'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div
+                  role="group"
+                  aria-label="Game platform focus"
+                  className="inline-flex items-center gap-1 rounded-lg border border-zinc-200 bg-zinc-50/80 p-1"
+                >
+                  {GAME_PLATFORM_OPTIONS.map((opt) => {
+                    const active = gamePlatformFilter === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setGamePlatformFilter(opt.id)}
+                        aria-pressed={active}
+                        className={`h-7 cursor-pointer whitespace-nowrap rounded-md px-3 font-mono text-[11.5px] transition-colors ${
+                          active
+                            ? 'bg-zinc-950 font-medium text-white'
+                            : 'text-zinc-500 hover:text-zinc-950'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Genre / Category Filter Strip */}
+            {availableGenres.length > 0 && (
+              <GenreFilterBar
+                genres={availableGenres}
+                selectedGenre={selectedGenre}
+                onSelectGenre={setSelectedGenre}
               />
             )}
 
-            {/* Genre Filter Strip */}
-            <GenreFilterBar
-              genres={availableGenres}
-              selectedGenre={selectedGenre}
-              onSelectGenre={setSelectedGenre}
-            />
-
             {/* Direct Official Trailers Grid */}
-            <section aria-label="Official trailers">
+            <section
+              aria-label={
+                isProductsTab
+                  ? 'Product reveal trailers'
+                  : isGamesTab
+                    ? 'Official game trailers'
+                    : 'Official trailers'
+              }
+            >
               {visibleTrailers.length > 0 ? (
                 <div className="grid grid-cols-1 gap-x-5 gap-y-8 sm:grid-cols-2 lg:grid-cols-4">
                   {visibleTrailers.map((trailer) => (
@@ -281,7 +558,7 @@ export default function App() {
                     No matching trailers
                   </p>
                   <p className="mt-1.5 font-mono text-xs text-zinc-500">
-                    Try another search term or switch categories.
+                    Try another search term or switch filters.
                   </p>
                   {hasActiveFilter && (
                     <button
@@ -289,10 +566,14 @@ export default function App() {
                       onClick={() => {
                         setSearchQuery('');
                         setSelectedGenre('All');
+                        if (isGamesTab) {
+                          setGameReleaseFilter('all');
+                          setGamePlatformFilter('xbox');
+                        }
                       }}
                       className="mt-4 cursor-pointer rounded-lg border border-zinc-200 bg-white px-3.5 py-1.5 font-mono text-xs text-zinc-900 transition-colors hover:border-zinc-950"
                     >
-                      Show all
+                      Reset filters
                     </button>
                   )}
                 </div>
@@ -305,31 +586,38 @@ export default function App() {
       {/* Clean Minimal Footer */}
       <footer className="mt-14 border-t border-zinc-200/80 bg-white">
         <div className="mx-auto flex max-w-[1380px] flex-col gap-3 px-4 py-6 font-mono text-[11px] text-zinc-500 sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <span>Source:</span>
-            <a
-              href={data?.channelUrl || 'https://www.youtube.com/@IGNMovieTrailers'}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 text-zinc-800 underline decoration-zinc-300 underline-offset-4 transition-colors hover:text-zinc-950 hover:decoration-zinc-950"
-            >
-              <span>youtube.com/@IGNMovieTrailers</span>
-              <ExternalLink className="h-3 w-3" aria-hidden="true" />
-            </a>
+            {sourceUrl ? (
+              <a
+                href={sourceUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 text-zinc-800 underline decoration-zinc-300 underline-offset-4 transition-colors hover:text-zinc-950 hover:decoration-zinc-950"
+              >
+                <span>{sourceLabel}</span>
+                <ExternalLink className="h-3 w-3" aria-hidden="true" />
+              </a>
+            ) : (
+              <span className="text-zinc-700">{sourceLabel}</span>
+            )}
           </div>
 
-          <button
-            type="button"
-            onClick={() => void loadTrailers(true)}
-            disabled={refreshing}
-            className="inline-flex cursor-pointer items-center gap-1.5 self-start text-zinc-700 transition-colors hover:text-zinc-950 disabled:opacity-50 sm:self-auto"
-          >
-            <RefreshCw
-              className={`h-3 w-3 ${refreshing ? 'animate-spin' : ''}`}
-              aria-hidden="true"
-            />
-            <span>{refreshing ? 'Refreshing' : 'Refresh feed'}</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-5">
+            <PWAInstallButton />
+            <button
+              type="button"
+              onClick={handleRefresh}
+              disabled={refreshing}
+              className="inline-flex cursor-pointer items-center gap-1.5 text-zinc-700 transition-colors hover:text-zinc-950 disabled:opacity-50"
+            >
+              <RefreshCw
+                className={`h-3 w-3 ${refreshing ? 'animate-spin' : ''}`}
+                aria-hidden="true"
+              />
+              <span>{refreshing ? 'Refreshing' : 'Refresh feed'}</span>
+            </button>
+          </div>
         </div>
       </footer>
 
@@ -344,6 +632,9 @@ export default function App() {
           hasNext={activeIndex >= 0 && activeIndex < visibleTrailers.length - 1}
         />
       )}
+
+      {/* Offline Status Indicator */}
+      <OfflineIndicator />
     </div>
   );
 }

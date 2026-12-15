@@ -1,6 +1,10 @@
-export type MediaFormat = 'Movie' | 'Series';
+export type MediaFormat = 'Movie' | 'Series' | 'Game' | 'Product';
 
-export type NavSection = 'released' | 'upcoming' | 'movies' | 'series';
+export type NavSection = 'released' | 'upcoming' | 'movies' | 'series' | 'games' | 'products';
+
+export type GameReleaseFilter = 'all' | 'released' | 'unreleased';
+
+export type GamePlatformFilter = 'xbox' | 'all';
 
 export interface TrailerItem {
   id: string;
@@ -9,6 +13,9 @@ export interface TrailerItem {
   trailerType: string;
   category: string;
   format: MediaFormat;
+  brand?: string;
+  platforms?: string[];
+  isXbox?: boolean;
   releaseDate: string;
   releaseDateIso: string | null;
   releaseYear: number | null;

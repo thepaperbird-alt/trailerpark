@@ -1,4 +1,5 @@
 import {Search, X} from 'lucide-react';
+import type {MouseEvent} from 'react';
 import type {NavSection} from '../types';
 
 interface TopBarProps {
@@ -8,12 +9,17 @@ interface TopBarProps {
   onSearchChange: (value: string) => void;
 }
 
-const NAV_ITEMS: {id: NavSection; label: string}[] = [
-  {id: 'released', label: 'Released'},
-  {id: 'upcoming', label: 'Upcoming'},
-  {id: 'movies', label: 'Movies'},
-  {id: 'series', label: 'Series'},
+const NAV_ITEMS: {id: NavSection; label: string; href: string}[] = [
+  {id: 'released', label: 'Released', href: '/released'},
+  {id: 'upcoming', label: 'Upcoming', href: '/upcoming'},
+  {id: 'movies', label: 'Movies', href: '/movies'},
+  {id: 'series', label: 'Series', href: '/series'},
+  {id: 'games', label: 'Games', href: '/games'},
+  {id: 'products', label: 'Products', href: '/products'},
 ];
+
+const SITE_LOGO_SRC =
+  '/assets/aistudio/ce9c4b66-4a9a-41f5-ba23-0ad99c95b949_3da2bd09.webp';
 
 export function TopBar({
   activeNav,
@@ -21,25 +27,52 @@ export function TopBar({
   searchQuery,
   onSearchChange,
 }: TopBarProps) {
+  const handleNavClick = (event: MouseEvent<HTMLAnchorElement>, nav: NavSection) => {
+    if (
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey ||
+      event.button !== 0
+    ) {
+      return;
+    }
+    event.preventDefault();
+    onSelectNav(nav);
+  };
+
   return (
     <header className="sticky top-0 z-30 border-b border-zinc-200/80 bg-white/95 backdrop-blur-sm">
       <div className="mx-auto flex h-16 max-w-[1380px] items-center justify-between gap-6 px-4 sm:px-6 lg:px-8">
-        {/* Zone 1: Brand wordmark */}
-        <button
-          type="button"
-          onClick={() => {
+        {/* Zone 1: Site logo + brand wordmark */}
+        <a
+          href="/"
+          onClick={(e) => {
+            if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) {
+              return;
+            }
+            e.preventDefault();
             onSelectNav('released');
             onSearchChange('');
           }}
-          className="flex cursor-pointer flex-col items-start whitespace-nowrap shrink-0 text-left focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-zinc-950"
+          className="flex items-center gap-2.5 whitespace-nowrap shrink-0 text-left focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-zinc-950"
         >
-          <span className="text-[15px] font-semibold leading-tight tracking-tight text-zinc-950">
-            TrailerPark
+          <img
+            src={SITE_LOGO_SRC}
+            alt="TrailerPark logo"
+            width={34}
+            height={34}
+            className="h-8.5 w-8.5 shrink-0 object-contain"
+          />
+          <span className="flex flex-col items-start">
+            <span className="text-[15px] font-semibold leading-tight tracking-tight text-zinc-950">
+              TrailerPark
+            </span>
+            <span className="font-mono text-[10px] leading-tight lowercase tracking-wide text-zinc-400">
+              mahesh ravi
+            </span>
           </span>
-          <span className="font-mono text-[10px] leading-tight lowercase tracking-wide text-zinc-400">
-            mahesh ravi
-          </span>
-        </button>
+        </a>
 
         {/* Zone 2: Clean single-line text navigation links */}
         <nav
@@ -49,11 +82,12 @@ export function TopBar({
           {NAV_ITEMS.map((item) => {
             const isActive = activeNav === item.id;
             return (
-              <button
+              <a
                 key={item.id}
-                type="button"
-                onClick={() => onSelectNav(item.id)}
-                className={`relative cursor-pointer whitespace-nowrap shrink-0 py-5 font-mono text-xs tracking-wide transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-950 ${
+                href={item.href}
+                onClick={(e) => handleNavClick(e, item.id)}
+                aria-current={isActive ? 'page' : undefined}
+                className={`relative whitespace-nowrap shrink-0 py-5 font-mono text-xs tracking-wide transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-950 ${
                   isActive
                     ? 'font-medium text-zinc-950'
                     : 'text-zinc-500 hover:text-zinc-950'
@@ -66,7 +100,7 @@ export function TopBar({
                     className="absolute inset-x-0 bottom-0 h-[2px] bg-zinc-950"
                   />
                 )}
-              </button>
+              </a>
             );
           })}
         </nav>
@@ -106,11 +140,12 @@ export function TopBar({
         {NAV_ITEMS.map((item) => {
           const isActive = activeNav === item.id;
           return (
-            <button
+            <a
               key={item.id}
-              type="button"
-              onClick={() => onSelectNav(item.id)}
-              className={`relative cursor-pointer whitespace-nowrap shrink-0 py-2.5 font-mono text-xs transition-colors ${
+              href={item.href}
+              onClick={(e) => handleNavClick(e, item.id)}
+              aria-current={isActive ? 'page' : undefined}
+              className={`relative whitespace-nowrap shrink-0 py-2.5 font-mono text-xs transition-colors ${
                 isActive ? 'font-medium text-zinc-950' : 'text-zinc-500'
               }`}
             >
@@ -121,7 +156,7 @@ export function TopBar({
                   className="absolute inset-x-0 bottom-0 h-[2px] bg-zinc-950"
                 />
               )}
-            </button>
+            </a>
           );
         })}
       </nav>

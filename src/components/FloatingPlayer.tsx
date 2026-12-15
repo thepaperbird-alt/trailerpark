@@ -167,7 +167,15 @@ export function FloatingPlayer({
                 <span aria-hidden="true">·</span>
                 <span>{trailer.releaseDate}</span>
               </div>
-              {trailer.cast.length > 0 ? (
+              {trailer.platforms && trailer.platforms.length > 0 ? (
+                <p className="truncate font-mono text-[11px] text-zinc-500">
+                  Platforms: {trailer.platforms.join(', ')}
+                </p>
+              ) : trailer.brand ? (
+                <p className="truncate font-mono text-[11px] text-zinc-500">
+                  {trailer.brand} · {trailer.rawTitle}
+                </p>
+              ) : trailer.cast.length > 0 ? (
                 <p className="truncate font-mono text-[11px] text-zinc-500">
                   Cast: {trailer.cast.join(', ')}
                 </p>

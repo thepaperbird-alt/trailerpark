@@ -82,7 +82,17 @@ export function TrailerCard({trailer, onPlay, className = ''}: TrailerCardProps)
 
         {/* Quiet secondary monospace caption */}
         <div className="mt-0.5 flex items-center gap-1.5 font-mono text-[10.5px] text-zinc-400 tabular-nums">
-          <span className="truncate">{trailer.trailerType}</span>
+          {trailer.format === 'Game' && trailer.isXbox && (
+            <>
+              <span className="shrink-0 font-medium text-zinc-600">Xbox</span>
+              <span aria-hidden="true">·</span>
+            </>
+          )}
+          {trailer.format === 'Product' && trailer.brand ? (
+            <span className="truncate font-medium text-zinc-600">{trailer.brand}</span>
+          ) : (
+            <span className="truncate">{trailer.trailerType}</span>
+          )}
           {trailer.viewsText && (
             <>
               <span aria-hidden="true">·</span>
