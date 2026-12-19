@@ -91,7 +91,15 @@ export function TrailerCard({trailer, onPlay, className = ''}: TrailerCardProps)
           {trailer.format === 'Product' && trailer.brand ? (
             <span className="truncate font-medium text-zinc-600">{trailer.brand}</span>
           ) : (
-            <span className="truncate">{trailer.trailerType}</span>
+            <>
+              {(trailer.format === 'Movie' || trailer.format === 'Series') && trailer.brand && (
+                <>
+                  <span className="shrink-0 font-medium text-zinc-600">{trailer.brand}</span>
+                  <span aria-hidden="true">·</span>
+                </>
+              )}
+              <span className="truncate">{trailer.trailerType}</span>
+            </>
           )}
           {trailer.viewsText && (
             <>

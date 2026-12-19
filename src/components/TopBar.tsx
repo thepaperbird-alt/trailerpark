@@ -7,6 +7,7 @@ interface TopBarProps {
   onSelectNav: (nav: NavSection) => void;
   searchQuery: string;
   onSearchChange: (value: string) => void;
+  onSearchSubmit?: () => void;
 }
 
 const NAV_ITEMS: {id: NavSection; label: string; href: string}[] = [
@@ -26,6 +27,7 @@ export function TopBar({
   onSelectNav,
   searchQuery,
   onSearchChange,
+  onSearchSubmit,
 }: TopBarProps) {
   const handleNavClick = (event: MouseEvent<HTMLAnchorElement>, nav: NavSection) => {
     if (
@@ -106,7 +108,13 @@ export function TopBar({
         </nav>
 
         {/* Zone 3: Single primary search utility */}
-        <div className="relative w-full max-w-[240px] shrink-0 sm:max-w-[270px]">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            onSearchSubmit?.();
+          }}
+          className="relative w-full max-w-[240px] shrink-0 sm:max-w-[270px]"
+        >
           <Search
             aria-hidden="true"
             className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-zinc-400"
@@ -115,8 +123,8 @@ export function TopBar({
             type="search"
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
-            placeholder="Search title, cast..."
-            aria-label="Search official trailers"
+            placeholder="Search movie, studio, cast..."
+            aria-label="Search official trailers and YouTube"
             className="h-9 w-full rounded-lg border border-zinc-200 bg-zinc-50/70 pr-8 pl-8.5 font-mono text-xs text-zinc-900 placeholder:text-zinc-400 transition-colors focus:border-zinc-950 focus:bg-white focus:outline-none"
           />
           {searchQuery && (
@@ -129,7 +137,7 @@ export function TopBar({
               <X className="h-3.5 w-3.5" />
             </button>
           )}
-        </div>
+        </form>
       </div>
 
       {/* Compact mobile navigation row */}

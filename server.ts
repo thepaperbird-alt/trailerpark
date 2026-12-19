@@ -5,6 +5,8 @@ import {
   getGameTrailersFeed,
   getMovieTrailersFeed,
   getProductTrailersFeed,
+  searchYouTubeTrailers,
+  type SearchScope,
 } from './api/_feeds.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -54,6 +56,32 @@ async function startServer() {
       console.error('Failed to fetch product trailers:', error);
       res.status(502).json({
         error: 'Unable to load product trailers right now. Please try again.',
+      });
+    }
+  });
+
+  app.get('/api/search', async (req, res) => {
+    const rawQuery =
+      typeof req.query.q === 'string'
+        ? req.query.q.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim()
+        : '';
+    if (rawQuery.length < 2 || rawQuery.length > 80) {
+      res.status(400).json({error: 'Please enter between 2 and 80 characters to search.'});
+      return;
+    }
+
+    const rawScope = typeof req.query.scope === 'string' ? req.query.scope.toLowerCase() : 'film';
+    const scope: SearchScope =
+      rawScope === 'games' ? 'games' : rawScope === 'products' ? 'products' : 'film';
+
+    try {
+      const data = await searchYouTubeTrailers(rawQuery, scope);
+      res.setHeader('Cache-Control', 'public, max-age=120');
+      res.json(data);
+    } catch (error) {
+      console.error('YouTube trailer search failed:', error);
+      res.status(502).json({
+        error: 'Unable to search YouTube trailers right now. Please try again.',
       });
     }
   });

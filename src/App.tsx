@@ -1,5 +1,5 @@
-import {ExternalLink, RefreshCw} from 'lucide-react';
-import {useCallback, useEffect, useMemo, useState} from 'react';
+import {ExternalLink, Loader2, RefreshCw} from 'lucide-react';
+import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {FloatingPlayer} from './components/FloatingPlayer';
 import {GenreFilterBar} from './components/GenreFilterBar';
 import {OfflineIndicator} from './components/OfflineIndicator';
@@ -38,6 +38,17 @@ function getTodayLocalIso(): string {
   const month = String(now.getMonth() + 1).padStart(2, '0');
   const day = String(now.getDate()).padStart(2, '0');
   return `${year}-${month}-${day}`;
+}
+
+function normalizeTitleKey(title: string): string {
+  return title
+    .toLowerCase()
+    .replace(/['’‘"`]/g, '')
+    .replace(/\(?\b(19\d\d|20[0-3]\d)\b\)?/g, ' ')
+    .replace(/\b(official|exclusive|trailer|teaser|movie|film|the|hd|4k|uhd|imax|dolby|new|final)\b/g, ' ')
+    .replace(/\bseason\s*(\d+)\b/g, 's$1')
+    .replace(/[^a-z0-9]+/g, '')
+    .trim();
 }
 
 function isReleasedOnDate(item: TrailerItem, todayIso: string): boolean {
@@ -123,6 +134,11 @@ export default function App() {
   const [gameReleaseFilter, setGameReleaseFilter] = useState<GameReleaseFilter>('all');
   const [gamePlatformFilter, setGamePlatformFilter] = useState<GamePlatformFilter>('xbox');
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const [ytSearchResults, setYtSearchResults] = useState<TrailerItem[]>([]);
+  const [ytSearchLoading, setYtSearchLoading] = useState(false);
+  const [ytSearchError, setYtSearchError] = useState<string | null>(null);
+  const [ytSearchCompletedQuery, setYtSearchCompletedQuery] = useState<string>('');
+  const searchAbortRef = useRef<AbortController | null>(null);
   const [activeTrailer, setActiveTrailer] = useState<TrailerItem | null>(null);
 
   // Sync browser back/forward navigation with section state
@@ -258,6 +274,77 @@ export default function App() {
 
   const isGamesTab = activeNav === 'games';
   const isProductsTab = activeNav === 'products';
+  const searchScope = isProductsTab ? 'products' : isGamesTab ? 'games' : 'film';
+
+  const runYouTubeSearch = useCallback(async (rawQuery: string, scope: 'film' | 'games' | 'products') => {
+    const trimmed = rawQuery.trim();
+    searchAbortRef.current?.abort();
+
+    if (trimmed.length < 2) {
+      setYtSearchResults([]);
+      setYtSearchError(null);
+      setYtSearchLoading(false);
+      setYtSearchCompletedQuery('');
+      return;
+    }
+
+    const controller = new AbortController();
+    searchAbortRef.current = controller;
+    setYtSearchLoading(true);
+    setYtSearchError(null);
+
+    try {
+      const res = await fetch(
+        `/api/search?q=${encodeURIComponent(trimmed)}&scope=${encodeURIComponent(scope)}`,
+        {signal: controller.signal},
+      );
+      if (!res.ok) {
+        const body = (await res.json().catch(() => null)) as {error?: string} | null;
+        throw new Error(body?.error || `YouTube search failed (${res.status})`);
+      }
+      const payload = (await res.json()) as TrailersResponse;
+      if (controller.signal.aborted) return;
+      setYtSearchResults(payload.trailers || []);
+      setYtSearchCompletedQuery(trimmed);
+    } catch (err) {
+      if (controller.signal.aborted) return;
+      setYtSearchResults([]);
+      setYtSearchCompletedQuery(trimmed);
+      setYtSearchError(
+        err instanceof Error ? err.message : 'Unable to search YouTube right now.',
+      );
+    } finally {
+      if (!controller.signal.aborted) {
+        setYtSearchLoading(false);
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    const trimmed = searchQuery.trim();
+    if (trimmed.length < 2) {
+      searchAbortRef.current?.abort();
+      setYtSearchResults([]);
+      setYtSearchError(null);
+      setYtSearchLoading(false);
+      setYtSearchCompletedQuery('');
+      return;
+    }
+
+    const timer = setTimeout(() => {
+      void runYouTubeSearch(trimmed, searchScope);
+    }, 450);
+
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [searchQuery, searchScope, runYouTubeSearch]);
+
+  useEffect(() => {
+    return () => {
+      searchAbortRef.current?.abort();
+    };
+  }, []);
 
   const activeFeedData = isProductsTab
     ? productData
@@ -391,19 +478,41 @@ export default function App() {
     });
   }, [sectionScopedTrailers, selectedGenre, searchQuery]);
 
+  const trimmedSearch = searchQuery.trim();
+
+  const dedupedYtResults = useMemo(() => {
+    if (trimmedSearch.length < 2 || ytSearchResults.length === 0) return [];
+    const seenIds = new Set(visibleTrailers.map((t) => t.id));
+    const seenKeys = new Set(visibleTrailers.map((t) => normalizeTitleKey(t.title)));
+    return ytSearchResults.filter((item) => {
+      if (seenIds.has(item.id)) return false;
+      const key = normalizeTitleKey(item.title);
+      if (key && seenKeys.has(key)) return false;
+      seenIds.add(item.id);
+      if (key) seenKeys.add(key);
+      return true;
+    });
+  }, [trimmedSearch, ytSearchResults, visibleTrailers]);
+
+  const allDisplayedTrailers = useMemo(() => {
+    return dedupedYtResults.length > 0
+      ? [...visibleTrailers, ...dedupedYtResults]
+      : visibleTrailers;
+  }, [visibleTrailers, dedupedYtResults]);
+
   const activeIndex = activeTrailer
-    ? visibleTrailers.findIndex((t) => t.id === activeTrailer.id)
+    ? allDisplayedTrailers.findIndex((t) => t.id === activeTrailer.id)
     : -1;
 
   const handlePrevTrailer = () => {
     if (activeIndex > 0) {
-      setActiveTrailer(visibleTrailers[activeIndex - 1]);
+      setActiveTrailer(allDisplayedTrailers[activeIndex - 1]);
     }
   };
 
   const handleNextTrailer = () => {
-    if (activeIndex >= 0 && activeIndex < visibleTrailers.length - 1) {
-      setActiveTrailer(visibleTrailers[activeIndex + 1]);
+    if (activeIndex >= 0 && activeIndex < allDisplayedTrailers.length - 1) {
+      setActiveTrailer(allDisplayedTrailers[activeIndex + 1]);
     }
   };
 
@@ -419,20 +528,18 @@ export default function App() {
 
   const hasActiveFilter =
     selectedGenre !== 'All' ||
-    searchQuery.trim() !== '' ||
+    trimmedSearch !== '' ||
     (isGamesTab && (gameReleaseFilter !== 'all' || gamePlatformFilter !== 'xbox'));
 
-  const sourceUrl = isProductsTab
+  const sourceUrl = isProductsTab || (!isGamesTab && !isProductsTab)
     ? null
-    : isGamesTab
-      ? gameData?.channelUrl || 'https://www.youtube.com/@GameTrailers'
-      : movieData?.channelUrl || 'https://www.youtube.com/@IGNMovieTrailers';
+    : gameData?.channelUrl || 'https://www.youtube.com/@GameTrailers';
 
   const sourceLabel = isProductsTab
     ? 'Official brand channels (Apple, Google, Nothing, DJI, Notion, Framer, OpenAI & more)'
     : isGamesTab
       ? 'youtube.com/@GameTrailers'
-      : 'youtube.com/@IGNMovieTrailers';
+      : 'IGN, A24, Sony Pictures, MUBI, Netflix, Warner Bros., Universal, NEON, Apple TV, HBO Max & more';
 
   return (
     <div className="flex min-h-screen flex-col bg-white text-zinc-950">
@@ -441,6 +548,11 @@ export default function App() {
         onSelectNav={handleSelectNav}
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
+        onSearchSubmit={() => {
+          if (searchQuery.trim().length >= 2) {
+            void runYouTubeSearch(searchQuery, searchScope);
+          }
+        }}
       />
 
       <main className="mx-auto w-full max-w-[1380px] flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-7">
@@ -541,8 +653,9 @@ export default function App() {
                     ? 'Official game trailers'
                     : 'Official trailers'
               }
+              className="space-y-10"
             >
-              {visibleTrailers.length > 0 ? (
+              {visibleTrailers.length > 0 && (
                 <div className="grid grid-cols-1 gap-x-5 gap-y-8 sm:grid-cols-2 lg:grid-cols-4">
                   {visibleTrailers.map((trailer) => (
                     <TrailerCard
@@ -552,32 +665,84 @@ export default function App() {
                     />
                   ))}
                 </div>
-              ) : (
-                <div className="rounded-xl border border-zinc-200 bg-zinc-50/50 px-6 py-14 text-center">
-                  <p className="text-sm font-medium text-zinc-900">
-                    No matching trailers
-                  </p>
-                  <p className="mt-1.5 font-mono text-xs text-zinc-500">
-                    Try another search term or switch filters.
-                  </p>
-                  {hasActiveFilter && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSearchQuery('');
-                        setSelectedGenre('All');
-                        if (isGamesTab) {
-                          setGameReleaseFilter('all');
-                          setGamePlatformFilter('xbox');
-                        }
-                      }}
-                      className="mt-4 cursor-pointer rounded-lg border border-zinc-200 bg-white px-3.5 py-1.5 font-mono text-xs text-zinc-900 transition-colors hover:border-zinc-950"
-                    >
-                      Reset filters
-                    </button>
-                  )}
+              )}
+
+              {/* Live YouTube Search Results when searching */}
+              {trimmedSearch.length >= 2 && (ytSearchLoading || dedupedYtResults.length > 0 || ytSearchError) && (
+                <div
+                  className={
+                    visibleTrailers.length > 0
+                      ? 'space-y-5 border-t border-zinc-200/80 pt-8'
+                      : 'space-y-5'
+                  }
+                >
+                  <div className="flex items-center justify-between gap-4 font-mono text-[11px] uppercase tracking-wider text-zinc-500">
+                    <span>
+                      {ytSearchLoading
+                        ? `Searching YouTube for "${trimmedSearch}"`
+                        : `YouTube results · "${ytSearchCompletedQuery || trimmedSearch}"`}
+                    </span>
+                    {ytSearchLoading && (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin text-zinc-400" aria-hidden="true" />
+                    )}
+                  </div>
+
+                  {ytSearchLoading && dedupedYtResults.length === 0 ? (
+                    <div className="grid grid-cols-1 gap-x-5 gap-y-8 sm:grid-cols-2 lg:grid-cols-4 animate-pulse">
+                      {Array.from({length: 4}).map((_, idx) => (
+                        <div key={idx} className="space-y-2.5">
+                          <div className="aspect-[16/10] rounded-lg bg-zinc-100" />
+                          <div className="h-3.5 w-32 rounded bg-zinc-100" />
+                          <div className="h-3 w-24 rounded bg-zinc-100" />
+                        </div>
+                      ))}
+                    </div>
+                  ) : dedupedYtResults.length > 0 ? (
+                    <div className="grid grid-cols-1 gap-x-5 gap-y-8 sm:grid-cols-2 lg:grid-cols-4">
+                      {dedupedYtResults.map((trailer) => (
+                        <TrailerCard
+                          key={`yt-${trailer.id}`}
+                          trailer={trailer}
+                          onPlay={setActiveTrailer}
+                        />
+                      ))}
+                    </div>
+                  ) : ytSearchError ? (
+                    <p className="font-mono text-xs text-zinc-500">{ytSearchError}</p>
+                  ) : null}
                 </div>
               )}
+
+              {visibleTrailers.length === 0 &&
+                !ytSearchLoading &&
+                dedupedYtResults.length === 0 && (
+                  <div className="rounded-xl border border-zinc-200 bg-zinc-50/50 px-6 py-14 text-center">
+                    <p className="text-sm font-medium text-zinc-900">
+                      No matching trailers
+                    </p>
+                    <p className="mt-1.5 font-mono text-xs text-zinc-500">
+                      {trimmedSearch.length >= 2
+                        ? 'No trailers matched in the feed or on YouTube. Try another title.'
+                        : 'Try another search term or switch filters.'}
+                    </p>
+                    {hasActiveFilter && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSearchQuery('');
+                          setSelectedGenre('All');
+                          if (isGamesTab) {
+                            setGameReleaseFilter('all');
+                            setGamePlatformFilter('xbox');
+                          }
+                        }}
+                        className="mt-4 cursor-pointer rounded-lg border border-zinc-200 bg-white px-3.5 py-1.5 font-mono text-xs text-zinc-900 transition-colors hover:border-zinc-950"
+                      >
+                        Reset filters
+                      </button>
+                    )}
+                  </div>
+                )}
             </section>
           </div>
         )}
@@ -629,7 +794,7 @@ export default function App() {
           onPrev={handlePrevTrailer}
           onNext={handleNextTrailer}
           hasPrev={activeIndex > 0}
-          hasNext={activeIndex >= 0 && activeIndex < visibleTrailers.length - 1}
+          hasNext={activeIndex >= 0 && activeIndex < allDisplayedTrailers.length - 1}
         />
       )}
 

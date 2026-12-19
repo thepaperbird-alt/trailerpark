@@ -55,6 +55,161 @@ const GAME_CHANNEL_URL = `https://www.youtube.com/${GAME_CHANNEL_HANDLE}`;
 const GAME_CHANNEL_VIDEOS_URL = `${GAME_CHANNEL_URL}/videos`;
 const DEFAULT_GAME_CHANNEL_ID = 'UCJx5KP-pCUmL9eZUv-mIcNw';
 
+interface FilmChannelSource {
+  handle: string;
+  channelId: string;
+  brand: string;
+  isOfficialStudio: boolean;
+  continuationPages: number;
+  defaultFormat?: MediaFormat;
+}
+
+const FILM_SOURCES: FilmChannelSource[] = [
+  // Aggregators (broad release coverage)
+  {handle: '@IGNMovieTrailers', channelId: DEFAULT_MOVIE_CHANNEL_ID, brand: 'IGN', isOfficialStudio: false, continuationPages: 3},
+  {handle: '@RottenTomatoesTRAILERS', channelId: 'UCi8e0iOVk1fEOogdfu4YgfA', brand: 'Rotten Tomatoes', isOfficialStudio: false, continuationPages: 2},
+
+  // Production Houses & Film Studios
+  {handle: '@A24', channelId: 'UCuPivVjnfNo4mb3Oog_frZg', brand: 'A24', isOfficialStudio: true, continuationPages: 1},
+  {handle: '@SonyPictures', channelId: 'UCz97F7dMxBNOfGYu3rx8aCw', brand: 'Sony Pictures', isOfficialStudio: true, continuationPages: 1},
+  {handle: '@SonyPicturesClassics', channelId: 'UCruD_lL-5fmllpKMSL-yCyQ', brand: 'Sony Classics', isOfficialStudio: true, continuationPages: 0},
+  {handle: '@WarnerBros', channelId: 'UCjmJDM5pRKbUlVIzDYYWb6g', brand: 'Warner Bros.', isOfficialStudio: true, continuationPages: 1},
+  {handle: '@UniversalPictures', channelId: 'UCq0OueAsdxH6b8nyAspwViw', brand: 'Universal', isOfficialStudio: true, continuationPages: 1},
+  {handle: '@paramountpictures', channelId: 'UCF9imwPMSGz4Vq1NiTWCC7g', brand: 'Paramount', isOfficialStudio: true, continuationPages: 1},
+  {handle: '@LionsgateMovies', channelId: 'UCJ6nMHaJPZvsJ-HmUmj1SeA', brand: 'Lionsgate', isOfficialStudio: true, continuationPages: 0},
+  {handle: '@FocusFeatures', channelId: 'UCU4SM3j_9TNWaSu8KdGV50g', brand: 'Focus Features', isOfficialStudio: true, continuationPages: 0},
+  {handle: '@SearchlightPictures', channelId: 'UCor9rW6PgxSQ9vUPWQdnaYQ', brand: 'Searchlight', isOfficialStudio: true, continuationPages: 0},
+  {handle: '@neonrated', channelId: 'UCpy5dRhZd-JbZP4NsrnLt1w', brand: 'NEON', isOfficialStudio: true, continuationPages: 1},
+  {handle: '@20thCenturyStudios', channelId: 'UC2-BeLxzUBSs0uSrmzWhJuQ', brand: '20th Century', isOfficialStudio: true, continuationPages: 0},
+  {handle: '@AmazonMGMStudios', channelId: 'UCf5CjDJvsFvtVIhkfmKAwAA', brand: 'Amazon MGM', isOfficialStudio: true, continuationPages: 0},
+  {handle: '@BleeckerStreetFilms', channelId: 'UCdjxo9lt-SpImaZLb4gs6ng', brand: 'Bleecker Street', isOfficialStudio: true, continuationPages: 0},
+  {handle: '@marvel', channelId: 'UCvC4D8onUfXzvjTOM-dBfEA', brand: 'Marvel', isOfficialStudio: true, continuationPages: 0},
+
+  // OTT & Streaming Channels
+  {handle: '@Netflix', channelId: 'UCWOA1ZGywLbqmigxE4Qlvuw', brand: 'Netflix', isOfficialStudio: true, continuationPages: 1},
+  {handle: '@mubi', channelId: 'UCb6-VM5UQ4Czj_d3m9EPGfg', brand: 'MUBI', isOfficialStudio: true, continuationPages: 1},
+  {handle: '@AppleTV', channelId: 'UC1Myj674wRVXB9I4c6Hm5zA', brand: 'Apple TV', isOfficialStudio: true, continuationPages: 1},
+  {handle: '@HBOMax', channelId: 'UCx-KWLTKlB83hDI6UKECtJQ', brand: 'HBO Max', isOfficialStudio: true, continuationPages: 1},
+  {handle: '@HBO', channelId: 'UCVTQuK2CaWaTgSsoNkn5AiQ', brand: 'HBO', isOfficialStudio: true, continuationPages: 0, defaultFormat: 'Series'},
+  {handle: '@PrimeVideo', channelId: 'UCQJWtTnAHhEG5w4uN0udnUQ', brand: 'Prime Video', isOfficialStudio: true, continuationPages: 1},
+  {handle: '@hulu', channelId: 'UCE5mQnNl8Q4H2qcv4ikaXeA', brand: 'Hulu', isOfficialStudio: true, continuationPages: 0},
+  {handle: '@Peacock', channelId: 'UCPgMAS8woHJ_o_OZdTR7kcQ', brand: 'Peacock', isOfficialStudio: true, continuationPages: 0},
+  {handle: '@paramountplus', channelId: 'UCrRttZIypNTA1Mrfwo745Sg', brand: 'Paramount+', isOfficialStudio: true, continuationPages: 0},
+  {handle: '@disneyplus', channelId: 'UCIrgJInjLS2BhlHOMDW7v0g', brand: 'Disney+', isOfficialStudio: true, continuationPages: 0},
+  {handle: '@Shudder', channelId: 'UCcCCIrXmIJOYamxWqeJzI2Q', brand: 'Shudder', isOfficialStudio: true, continuationPages: 0},
+  {handle: '@FXNetworks', channelId: 'UC2dIDJBf9W88PxGm-uHZPaQ', brand: 'FX', isOfficialStudio: true, continuationPages: 0, defaultFormat: 'Series'},
+];
+
+const KNOWN_OFFICIAL_FILM_CHANNELS = new RegExp(
+  '\\b(' +
+    [
+      'A24',
+      'Sony Pictures',
+      'Warner Bros',
+      'Universal Pictures',
+      'Paramount Pictures',
+      'Lionsgate',
+      'Focus Features',
+      'Searchlight',
+      'NEON',
+      '20th Century Studios',
+      'Amazon MGM',
+      'Bleecker Street',
+      'Marvel Entertainment',
+      'Netflix',
+      'MUBI',
+      'Apple TV',
+      'HBO Max',
+      'HBO',
+      'Prime Video',
+      'Hulu',
+      'Peacock',
+      'Paramount\\+',
+      'Paramount Plus',
+      'Disney\\+',
+      'Disney Plus',
+      'Shudder',
+      'FX Networks',
+      'IGN',
+      'Rotten Tomatoes',
+      'StudioCanal',
+      'IFC Films',
+      'Magnolia Pictures',
+      'Criterion',
+      'Star Studios',
+      'Dharma',
+      'Yash Raj',
+      'Red Chillies',
+      'T-Series',
+      'Netflix India',
+      'SonyLIV',
+      'JioCinema',
+      'JioHotstar',
+      'Disney\\+ Hotstar',
+      'ZEE5',
+      'Walt Disney Studios',
+      'Pixar',
+      'DreamWorks',
+      'Illumination',
+      'DC',
+      'Star Wars',
+      'Showtime',
+      'Starz',
+      'AMC',
+      'BBC',
+      'Film4',
+      'Neon Rated',
+      'One Media',
+      'Movieclips Trailers',
+      'KinoCheck',
+      'Crunchyroll',
+    ].join('|') +
+    ')\\b',
+  'i',
+);
+
+const STUDIO_SUFFIX_PATTERNS = [
+  'A24',
+  'Sony Pictures(?: Entertainment| Classics)?',
+  'Warner Bros\\.?\\s*(?:Pictures)?',
+  'Universal Pictures',
+  'Paramount Pictures',
+  'Paramount\\+',
+  'Paramount Plus',
+  'Lionsgate(?: Movies)?',
+  'Focus Features',
+  'Searchlight(?: Pictures)?',
+  'NEON',
+  '20th Century Studios',
+  'Amazon MGM Studios',
+  'Bleecker Street(?: Films)?',
+  'Marvel(?: Entertainment| Studios)?',
+  'Netflix(?: India| Film)?',
+  'MUBI',
+  'Apple TV\\+?',
+  'HBO Max',
+  'HBO',
+  'Max',
+  'Prime Video',
+  'Amazon Prime Video',
+  'Hulu',
+  'Peacock',
+  'Disney\\+',
+  'Disney Plus',
+  'Shudder',
+  'FX(?: Networks)?',
+  'IGN',
+  'Rotten Tomatoes(?: Trailers)?',
+  'StudioCanal(?: UK)?',
+  'IFC Films',
+  'Criterion(?: Collection)?',
+  'Showtime',
+  'Starz',
+  'AMC\\+?',
+  'Crunchyroll',
+  'Official Trailer',
+];
+
 const YOUTUBE_VIDEO_ID_RE = /^[A-Za-z0-9_-]{11}$/;
 
 const CACHE_TTL_MS = 15 * 60 * 1000; // 15 minutes
@@ -212,6 +367,13 @@ function isNonTrailerVideo(rawTitle: string, allowGameplay = false): boolean {
     /\bhonest trailer\b/i,
     /\btrailer reaction\b/i,
     /\btrailer analysis\b/i,
+    /\btrailer breakdown\b/i,
+    /\btrailer tomorrow\b/i,
+    /\btrailer coming\b/i,
+    /\btrailer countdown\b/i,
+    /\btrailer announcement\b/i,
+    /\b\d+\s*-?\s*hour\s+loop\b/i,
+    /\bofficial trailer\b.*\bloop\b/i,
     /\bmaking of\b/i,
     /\bcast\s+(talks|discusses|answers|plays|quiz|reacts)\b/i,
     /\bq&a\b/i,
@@ -222,6 +384,17 @@ function isNonTrailerVideo(rawTitle: string, allowGameplay = false): boolean {
     /\bwalkthrough\b/i,
     /\bfirst \d+ minutes\b/i,
     /\bep\.\s*\d+\b/i,
+    /\bnotebook magazine\b/i,
+    /\bissue\s+\d+\b/i,
+    /\bpodcast\b/i,
+    /\bgameday\b/i,
+    /\bfan[- ]made\b/i,
+    /\bconcept trailer\b/i,
+    /\bfake trailer\b/i,
+    /\bparody trailer\b/i,
+    /\bmashed up\b/i,
+    /\bmashup\b/i,
+    /\bexplained\b/i,
   ];
   if (!allowGameplay) {
     excludedPatterns.push(/\bgameplay\b/i);
@@ -231,18 +404,26 @@ function isNonTrailerVideo(rawTitle: string, allowGameplay = false): boolean {
 
 function getMovieTrailerPriorityScore(rawTitle: string): number {
   const lower = rawTitle.toLowerCase();
-  if (/\bofficial trailer\b/.test(lower) && !/#\d|trailer\s+\d|teaser|final|returning|imax|dolby/.test(lower)) {
+  // Deprioritize accessibility variants & alternate aspect-ratio/loop uploads when main trailer exists
+  if (/\b(american sign language|asl|audio description|described video|sign language)\b/.test(lower)) {
+    return 45;
+  }
+  if (/\b(1\.43:1|screenx|4dx|d-box|retro|throwback)\b/.test(lower)) {
+    return 72;
+  }
+  if (/\bofficial trailer\b/.test(lower) && !/#\d|trailer\s+\d|teaser|final|returning|imax|dolby|new trailer/.test(lower)) {
     return 100;
   }
-  if (/\bofficial final trailer\b/.test(lower)) return 96;
-  if (/\bofficial (red|green) band trailer\b/.test(lower)) return 94;
-  if (/\bofficial trailer\s*(#\d+|\d+)\b/.test(lower)) return 92;
-  if (/\bofficial (us|international|main|theatrical)\s+trailer\b/.test(lower)) return 90;
+  if (/\bofficial final trailer\b|\bfinal trailer\b/.test(lower)) return 96;
+  if (/\bofficial (red|green) band trailer\b|\bred band trailer\b/.test(lower)) return 94;
+  if (/\bofficial trailer\s*(#\d+|\d+)\b|\bofficial new trailer\b/.test(lower)) return 92;
+  if (/\bofficial (us|uk|international|main|theatrical)\s+trailer\b/.test(lower)) return 90;
   if (/\bexclusive trailer\b/.test(lower)) return 86;
   if (/\bofficial\b.*\btrailer\b/.test(lower) && !/\bteaser\b/.test(lower)) return 84;
   if (/\bofficial teaser trailer\b/.test(lower)) return 76;
   if (/\bexclusive teaser trailer\b/.test(lower)) return 74;
   if (/\bteaser trailer\b/.test(lower)) return 70;
+  if (/\bnew trailer\b/.test(lower)) return 68;
   return 60;
 }
 
@@ -269,12 +450,125 @@ interface ParsedTitleInfo {
   canonicalKey: string;
   trailerType: string;
   releaseYear: number | null;
+  releaseHintText: string;
   cast: string[];
   format: MediaFormat;
 }
 
-function parseIgnMovieTitle(rawTitle: string): ParsedTitleInfo {
-  const cleaned = rawTitle.replace(/\s+/g, ' ').trim();
+const KEEP_UPPER_WORDS = new Set([
+  'II',
+  'III',
+  'IV',
+  'V',
+  'VI',
+  'VII',
+  'VIII',
+  'IX',
+  'X',
+  'FBI',
+  'CIA',
+  'USA',
+  'UK',
+  'NYC',
+  'LA',
+  'TV',
+  'VR',
+  'AI',
+  'DC',
+  'MCU',
+  'POV',
+  'SOS',
+  'NFL',
+  'NBA',
+  'UFC',
+  'F1',
+  '3D',
+  '4K',
+  'HD',
+  'IMAX',
+  'HBO',
+  'MUBI',
+  'A24',
+  'FX',
+  'FXP',
+  'NASA',
+  'SWAT',
+  'XXL',
+  'DNA',
+  'DJ',
+  'VIP',
+  'RIP',
+  'OK',
+  'NO',
+  'DR',
+  'MR',
+  'MRS',
+  'MS',
+  'ST',
+  'VS',
+]);
+
+const SMALL_TITLE_WORDS = new Set(['a', 'an', 'and', 'as', 'at', 'but', 'by', 'for', 'from', 'in', 'into', 'of', 'on', 'or', 'over', 'the', 'to', 'with', 'vs', 'x']);
+
+function smartTitleCase(title: string): string {
+  const letters = title.replace(/[^A-Za-z]/g, '');
+  if (letters.length < 4) return title;
+  const upperCount = title.replace(/[^A-Z]/g, '').length;
+  // Only normalize if title is overwhelmingly uppercase (e.g. "JUMANJI: OPEN WORLD", "BEHEMOTH!")
+  if (upperCount / letters.length < 0.8) return title;
+
+  const words = title.split(/\s+/);
+  return words
+    .map((word, idx) => {
+      const bare = word.replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9]+$/g, '');
+      const upperBare = bare.toUpperCase();
+      if (KEEP_UPPER_WORDS.has(upperBare)) return word;
+      if (bare.includes('-')) {
+        return word
+          .split('-')
+          .map((part) => {
+            const pBare = part.replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+            if (KEEP_UPPER_WORDS.has(pBare)) return part;
+            return part.charAt(0).toUpperCase() + part.slice(1).toLowerCase();
+          })
+          .join('-');
+      }
+      const lowerWord = word.toLowerCase();
+      if (idx > 0 && idx < words.length - 1 && SMALL_TITLE_WORDS.has(bare.toLowerCase())) {
+        return lowerWord;
+      }
+      const leadMatch = word.match(/^([^A-Za-z0-9]*)(.*)$/);
+      if (!leadMatch) return lowerWord;
+      const [, lead, tail] = leadMatch;
+      return lead + tail.charAt(0).toUpperCase() + tail.slice(1).toLowerCase();
+    })
+    .join(' ');
+}
+
+function normalizeFilmCanonicalKey(movieTitle: string): string {
+  return movieTitle
+    .toLowerCase()
+    .replace(/['’‘"`]/g, '')
+    .replace(/\(?\b(19\d\d|20[0-3]\d)\b\)?/g, ' ')
+    .replace(/\b(official|exclusive|trailer|teaser|movie|film|the|hd|4k|uhd|imax|dolby|new|final)\b/g, ' ')
+    .replace(/\bseason\s*(\d+)\b/g, 's$1')
+    .replace(/[^a-z0-9]+/g, '')
+    .trim();
+}
+
+const STUDIO_SUFFIX_RE = new RegExp(`\\s*[|｜–—-]\\s*(?:${STUDIO_SUFFIX_PATTERNS.join('|')})\\s*$`, 'i');
+
+function parseIgnMovieTitle(rawTitle: string, defaultFormat?: MediaFormat): ParsedTitleInfo {
+  let cleaned = rawTitle
+    .replace(/\s+/g, ' ')
+    .replace(/^[“"']+|[”"']+$/g, '')
+    .replace(/^\s*(?:\(|\[)\s*(?:official|new|final|exclusive)?\s*(?:teaser\s+)?trailer\s*(?:\)|\])\s*[-–—:|｜]?\s*/i, '')
+    .trim();
+
+  // Strip trailing studio/channel suffix like "| A24", "| Netflix", "| Sony Pictures" (may repeat)
+  for (let i = 0; i < 2; i++) {
+    cleaned = cleaned.replace(STUDIO_SUFFIX_RE, '').trim();
+  }
 
   let movieTitle = cleaned;
   let trailerType = 'Official Trailer';
@@ -285,7 +579,7 @@ function parseIgnMovieTitle(rawTitle: string): ParsedTitleInfo {
 
   const dashSplit = cleaned.match(
     new RegExp(
-      `^(.*?)\\s+[-–—|]\\s+(${trailerPrefix}[^()]*?\\bTrailer(?:\\s*#?\\d+)?|Trailer(?:\\s*#?\\d+)?)(.*)$`,
+      `^(.*?)\\s+[-–—|｜]\\s+(${trailerPrefix}[^()|｜]*?\\bTrailer(?:\\s*#?\\d+)?|Trailer(?:\\s*#?\\d+)?)(.*)$`,
       'i',
     ),
   );
@@ -294,13 +588,13 @@ function parseIgnMovieTitle(rawTitle: string): ParsedTitleInfo {
     dashSplit ||
     cleaned.match(
       new RegExp(
-        `^(.*?)\\s*(?:[-–—|:]\\s+|\\s+)(${trailerPrefix}(?:\\s+[A-Za-z0-9#]+){0,4}\\s+Trailer(?:\\s*#?\\d+)?|\\bTeaser Trailer(?:\\s*#?\\d+)?|\\bOfficial Trailer(?:\\s*#?\\d+)?|\\bExclusive Trailer(?:\\s*#?\\d+)?)(.*)$`,
+        `^(.*?)\\s*(?:[-–—|｜:]\\s+|\\s+)(${trailerPrefix}(?:\\s+[A-Za-z0-9#]+){0,4}\\s+Trailer(?:\\s*#?\\d+)?|\\bTeaser Trailer(?:\\s*#?\\d+)?|\\bOfficial Trailer(?:\\s*#?\\d+)?|\\bExclusive Trailer(?:\\s*#?\\d+)?|\\bFinal Trailer(?:\\s*#?\\d+)?|\\bNew Trailer(?:\\s*#?\\d+)?)(.*)$`,
         'i',
       ),
     );
 
   if (looseSplit && looseSplit[1].trim().length >= 2) {
-    movieTitle = looseSplit[1].trim().replace(/[-–—:|]+$/, '').trim();
+    movieTitle = looseSplit[1].trim().replace(/[-–—:|｜]+$/, '').trim();
     trailerType = looseSplit[2].trim().replace(/\s+/g, ' ');
     rest = looseSplit[3] || '';
   } else {
@@ -316,7 +610,19 @@ function parseIgnMovieTitle(rawTitle: string): ParsedTitleInfo {
     }
   }
 
-  trailerType = trailerType.replace(/^(?:[-–—|:\s])+/, '').replace(/(?:[-–—|:\s])+$/, '');
+  // Clean trailing format tags from title like "(4K)" or "[HD]" or "HD"
+  movieTitle = movieTitle
+    .replace(/\s*(?:\(|\[)?(?:4K|HD|UHD|IMAX(?:\s+[\d.:]+)?|Official|20\d{2})(?:\)|\])?\s*$/gi, '')
+    .replace(/^[“"']+|[”"']+$/g, '')
+    .replace(/[-–—:|｜]+$/, '')
+    .trim();
+
+  // Also strip "| Official Trailer | HD" remnants inside trailerType
+  trailerType = trailerType
+    .replace(/\b(4K|HD|UHD)\b/gi, '')
+    .replace(/^(?:[-–—|｜:\s])+/, '')
+    .replace(/(?:[-–—|｜:\s])+$/, '')
+    .replace(/\s+/g, ' ');
   if (!trailerType || trailerType.length > 42) {
     trailerType = /teaser/i.test(cleaned)
       ? 'Official Teaser Trailer'
@@ -325,25 +631,32 @@ function parseIgnMovieTitle(rawTitle: string): ParsedTitleInfo {
         : 'Official Trailer';
   }
 
+  // Detect release hints sitting in the rest of the title (e.g. "| In Theaters August 20", "| Now Streaming")
+  const releaseHintText = rest
+    .replace(/\s*[|｜]\s*(?:A24|Netflix|MUBI|Sony Pictures|Warner Bros\.?|Universal|Paramount|HBO Max|HBO|Apple TV\+?|Prime Video|Hulu|Peacock|Shudder|FX|IGN|Searchlight(?: Pictures)?)\s*$/i, '')
+    .replace(/^\s*(?:\[?(?:HD|4K|UHD|IMAX[^\]]*)\]?\s*[-–—|｜]?\s*)+/i, '')
+    .trim();
+
   const isSeries =
-    /\b(season\s*\d+|series|miniseries|limited series|episode|holiday special|animated series|tv series|docuseries|volume\s*\d+)\b/i.test(
+    /\b(season\s*\d+|series|miniseries|limited series|all episodes|new episode|episode\s*\d+|holiday special|animated series|tv series|docuseries|volume\s*\d+)\b/i.test(
       cleaned,
     ) ||
-    /\b(3 body problem|invincible|family guy|fraggle rock|stranger things|fallout|the boys|euphoria|house of the dragon|the last of us|bridgerton|pluribus|the pitt|tell me lies|the night manager)\b/i.test(
+    /\b(3 body problem|invincible|family guy|fraggle rock|stranger things|fallout|the boys|euphoria|house of the dragon|the last of us|bridgerton|pluribus|the pitt|tell me lies|the night manager|the curse|free bert)\b/i.test(
       movieTitle,
-    );
+    ) ||
+    (defaultFormat === 'Series' && !/\b(movie|film|in theaters|only in theaters|theatrical)\b/i.test(cleaned));
 
   let releaseYear: number | null = null;
-  const parenYear = cleaned.match(/\(?(202[4-9]|203[0-2])\)?/);
+  const parenYear = cleaned.match(/\(?(19\d{2}|20[0-3]\d)\)?/);
   if (parenYear) {
     releaseYear = Number.parseInt(parenYear[1], 10);
   }
 
   const castSegment = rest
-    .replace(/^\s*\(?20[23]\d\)?\s*/, '')
-    .replace(/^[-–—|:,\s]+/, '')
+    .replace(/^\s*\(?(?:19|20)\d\d\)?\s*/, '')
+    .replace(/^[-–—|｜:,\s]+/, '')
     .replace(
-      /\b(Official|Exclusive|Trailer|Documentary|Movie|Film|4K|HD|IMAX|Netflix|HBO|Apple TV\+?|Prime Video|Disney\+?|Hulu|Paramount\+?|Peacock)\b/gi,
+      /\b(Official|Exclusive|Trailer|Documentary|Movie|Film|4K|HD|UHD|IMAX|Netflix|HBO|Max|Apple TV\+?|Prime Video|Disney\+?|Hulu|Paramount\+?|Peacock|MUBI|A24|Now Playing|Now Streaming|Coming Soon|In Theaters|Only In Theaters|Select Theaters|Everywhere|Christmas Day|All Episodes|Streaming)\b/gi,
       '',
     )
     .trim();
@@ -361,17 +674,15 @@ function parseIgnMovieTitle(rawTitle: string): ParsedTitleInfo {
     }
   }
 
-  const canonicalBase = movieTitle
-    .toLowerCase()
-    .replace(/\b(official|exclusive|trailer|teaser|movie|film|the)\b/g, ' ')
-    .replace(/[^a-z0-9]+/g, '')
-    .trim();
+  const displayTitle = smartTitleCase(movieTitle);
+  const canonicalKey = normalizeFilmCanonicalKey(movieTitle);
 
   return {
-    title: movieTitle,
-    canonicalKey: canonicalBase || movieTitle.toLowerCase().replace(/[^a-z0-9]+/g, ''),
+    title: displayTitle,
+    canonicalKey: canonicalKey || movieTitle.toLowerCase().replace(/[^a-z0-9]+/g, ''),
     trailerType,
     releaseYear,
+    releaseHintText,
     cast,
     format: isSeries ? 'Series' : 'Movie',
   };
@@ -465,6 +776,7 @@ function parseIgnGameTitle(rawTitle: string): ParsedTitleInfo {
     canonicalKey: canonicalBase || gameTitle.toLowerCase().replace(/[^a-z0-9]+/g, ''),
     trailerType,
     releaseYear,
+    releaseHintText: '',
     cast: [],
     format: 'Game',
   };
@@ -481,7 +793,7 @@ const RELEASE_CONTEXT_RE =
   /\b(in theaters|opens|arrives|premieres|debuts|releases|will release|releasing|set for release|launches|launching|launch|streaming|streams|available|hits theaters|comes to|coming to|coming in|on digital|on demand|vod|blu-ray|4k uhd|dvd|exclusively on|only in|netflix|hbo|max|prime video|apple tv|disney|hulu|peacock|paramount|shudder|mubi|returning to theaters|select theaters|nationwide|everywhere|xbox|playstation|ps5|ps4|nintendo switch|steam|pc|epic games|early access|game pass)\b/i;
 
 const NOW_RELEASED_RE =
-  /\b(now playing|in theaters now|out now|available now|is available now|now available|streaming now|watch now|on demand now|on digital now|playing in theaters now|now streaming|playable now|play now|free-to-play now|download now|launches today|out today|available today)\b/i;
+  /\b(now playing|in theaters now|out now|available now|is available now|now available|streaming now|all episodes now streaming|watch now|on demand now|on digital now|playing in theaters now|now streaming|playable now|play now|free-to-play now|download now|launches today|out today|available today)\b/i;
 
 const UPCOMING_HINT_RE =
   /\b(upcoming|coming soon|coming to|in theaters soon|arriving soon|premieres soon|soon in theaters|wishlist now|pre-order|preorder|in development|revealing|revealed|announcement trailer|reveal trailer)\b/i;
@@ -526,7 +838,7 @@ function parseDateFromText(
     }
   }
 
-  // 3. Month Day without explicit year (e.g., "arrives on Jan. 21st", "launching on December 15")
+  // 3. Month Day without explicit year (e.g., "arrives on Jan. 21st", "In Theaters August 20")
   const mdRe = new RegExp(`\\b${monthPat}\\s+(\\d{1,2})(?:st|nd|rd|th)?\\b`, 'i');
   const mdMatch = text.match(mdRe);
   if (mdMatch) {
@@ -548,6 +860,16 @@ function parseDateFromText(
     }
   }
 
+  // 3b. Christmas / Holiday phrasing in release title ("This Christmas", "Christmas Day")
+  if (/\b(christmas day|this christmas)\b/i.test(text)) {
+    const baseYear = fallbackYear || (publishedDate ? publishedDate.getUTCFullYear() : new Date().getUTCFullYear());
+    return {
+      label: `Dec 25, ${baseYear}`,
+      iso: toIsoDate(baseYear, 12, 25),
+      year: baseYear,
+    };
+  }
+
   // 4. Month + Year (e.g., "December 2026", "March 2027")
   const myRe = new RegExp(`\\b${monthPat}\\s+(202[4-9]|203[0-2])\\b`, 'i');
   const myMatch = text.match(myRe);
@@ -555,6 +877,27 @@ function parseDateFromText(
     const month = MONTH_MAP[myMatch[1].toLowerCase()];
     const year = Number.parseInt(myMatch[2], 10);
     if (month) {
+      return {
+        label: `${MONTH_NAMES[month]} ${year}`,
+        iso: toIsoDate(year, month, 15),
+        year,
+      };
+    }
+  }
+
+  // 4b. "In Theaters December" (month only without year)
+  const inMonthRe = new RegExp(`\\b(?:in theaters|select theaters|only in theaters|streaming|premieres|arrives|releasing)\\s+(?:in\\s+)?${monthPat}\\b`, 'i');
+  const inMonthMatch = text.match(inMonthRe);
+  if (inMonthMatch) {
+    const month = MONTH_MAP[inMonthMatch[1].toLowerCase()];
+    if (month) {
+      let year = fallbackYear;
+      if (!year && publishedDate) {
+        const pubYear = publishedDate.getUTCFullYear();
+        const pubMonth = publishedDate.getUTCMonth() + 1;
+        year = pubMonth >= 9 && month <= 6 ? pubYear + 1 : pubYear;
+      }
+      if (!year) year = new Date().getUTCFullYear();
       return {
         label: `${MONTH_NAMES[month]} ${year}`,
         iso: toIsoDate(year, month, 15),
@@ -620,8 +963,9 @@ function extractReleaseInfo(
   const pubDate = publishedAt ? new Date(publishedAt) : null;
   const validPubDate = pubDate && !Number.isNaN(pubDate.getTime()) ? pubDate : null;
 
-  const isNowPlaying = NOW_RELEASED_RE.test(description);
-  const isUpcomingHint = !isNowPlaying && UPCOMING_HINT_RE.test(`${rawTitle} ${description}`);
+  const combinedText = `${rawTitle} ${description}`;
+  const isNowPlaying = NOW_RELEASED_RE.test(combinedText);
+  const isUpcomingHint = !isNowPlaying && UPCOMING_HINT_RE.test(combinedText);
 
   if (description) {
     const sentences = description
@@ -649,6 +993,19 @@ function extractReleaseInfo(
         releaseDate: fallbackParsed.label,
         releaseDateIso: fallbackParsed.iso,
         releaseYear: fallbackParsed.year,
+        isReleasedHint: isNowPlaying ? true : null,
+      };
+    }
+  }
+
+  // Also check explicit release date phrasing inside the video title itself
+  if (rawTitle) {
+    const titleDate = parseDateFromText(rawTitle, titleReleaseYear, validPubDate);
+    if (titleDate) {
+      return {
+        releaseDate: titleDate.label,
+        releaseDateIso: titleDate.iso,
+        releaseYear: titleDate.year,
         isReleasedHint: isNowPlaying ? true : null,
       };
     }
@@ -1713,21 +2070,537 @@ async function getCachedFeed(
   }
 }
 
+async function fetchSingleFilmSource(
+  source: FilmChannelSource,
+): Promise<{
+  source: FilmChannelSource;
+  rawVideos: RawVideo[];
+  metaMap: Map<string, VideoDetailMeta>;
+  apiKey: string;
+  clientVersion: string;
+  fromRss: boolean;
+}> {
+  const rawVideos: RawVideo[] = [];
+  let apiKey = '';
+  let clientVersion = '2.20261123.08.00';
+  let continuationToken: string | null = null;
+  let fromRss = false;
+  const metaMap = new Map<string, VideoDetailMeta>();
+
+  try {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 9000);
+    const pageRes = await fetch(`https://www.youtube.com/${source.handle}/videos`, {
+      headers: YT_HEADERS,
+      signal: controller.signal,
+    });
+    clearTimeout(timeout);
+
+    if (pageRes.ok) {
+      const html = await pageRes.text();
+      apiKey = html.match(/"INNERTUBE_API_KEY":"([^"]+)"/)?.[1] || '';
+      clientVersion = html.match(/"INNERTUBE_CLIENT_VERSION":"([^"]+)"/)?.[1] || clientVersion;
+      const dataMatch = html.match(/var ytInitialData = (\{.+?\});<\/script>/);
+      if (dataMatch) {
+        const ytData = JSON.parse(dataMatch[1]);
+        const tabs: any[] = ytData?.contents?.twoColumnBrowseResultsRenderer?.tabs || [];
+        const videosTab =
+          tabs.find((t) => t?.tabRenderer?.selected && t?.tabRenderer?.content?.richGridRenderer) ||
+          tabs.find((t) => t?.tabRenderer?.content?.richGridRenderer);
+        const initialContents: unknown[] =
+          videosTab?.tabRenderer?.content?.richGridRenderer?.contents || [];
+        continuationToken = extractItemsFromContainerList(initialContents, rawVideos);
+      }
+    }
+  } catch {
+    // Fall through to RSS fallback below
+  }
+
+  for (let page = 0; page < source.continuationPages && continuationToken && apiKey; page++) {
+    try {
+      const pageController = new AbortController();
+      const pageTimer = setTimeout(() => pageController.abort(), 6000);
+      const contRes = await fetch(
+        `https://www.youtube.com/youtubei/v1/browse?key=${encodeURIComponent(apiKey)}`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'User-Agent': YT_HEADERS['User-Agent'],
+            'Accept-Language': YT_HEADERS['Accept-Language'],
+          },
+          body: JSON.stringify({
+            context: {
+              client: {
+                clientName: 'WEB',
+                clientVersion,
+                hl: 'en',
+                gl: 'US',
+              },
+            },
+            continuation: continuationToken,
+          }),
+          signal: pageController.signal,
+        },
+      );
+      clearTimeout(pageTimer);
+      if (!contRes.ok) break;
+      const contJson = (await contRes.json()) as Record<string, any>;
+      const contItems: unknown[] =
+        contJson?.onResponseReceivedActions?.[0]?.appendContinuationItemsAction?.continuationItems || [];
+      if (contItems.length === 0) break;
+      continuationToken = extractItemsFromContainerList(contItems, rawVideos);
+    } catch {
+      break;
+    }
+  }
+
+  // Always fall back to official RSS if HTML scraping yielded nothing (e.g. cloud IP throttling)
+  if (rawVideos.length === 0 && source.channelId) {
+    const rss = await fetchRssFeed(source.channelId);
+    rawVideos.push(...rss.videos);
+    for (const [k, v] of rss.metaMap.entries()) {
+      metaMap.set(k, v);
+    }
+    fromRss = true;
+  }
+
+  return {source, rawVideos, metaMap, apiKey, clientVersion, fromRss};
+}
+
+async function fetchMultiSourceFilmTrailers(): Promise<TrailersResponse> {
+  const sourceResults: Awaited<ReturnType<typeof fetchSingleFilmSource>>[] = [];
+  const CONCURRENCY = 10;
+  let cursor = 0;
+
+  async function worker() {
+    while (cursor < FILM_SOURCES.length) {
+      const idx = cursor++;
+      const res = await fetchSingleFilmSource(FILM_SOURCES[idx]);
+      sourceResults.push(res);
+    }
+  }
+
+  await Promise.all(Array.from({length: Math.min(CONCURRENCY, FILM_SOURCES.length)}, () => worker()));
+
+  // Also grab RSS metadata for top channels in parallel (provides exact publishedAt & descriptions cheaply!)
+  const detailMap = new Map<string, VideoDetailMeta>();
+  let sharedApiKey = '';
+  let sharedClientVersion = '2.20261123.08.00';
+  let totalScanned = 0;
+
+  for (const r of sourceResults) {
+    totalScanned += r.rawVideos.length;
+    if (!sharedApiKey && r.apiKey) {
+      sharedApiKey = r.apiKey;
+      sharedClientVersion = r.clientVersion;
+    }
+    for (const [id, meta] of r.metaMap.entries()) {
+      if (!detailMap.has(id)) detailMap.set(id, meta);
+    }
+  }
+
+  if (totalScanned === 0) {
+    throw new Error('Could not load film or series trailers from YouTube channels.');
+  }
+
+  interface MultiDedupEntry {
+    raw: RawVideo;
+    parsed: ParsedTitleInfo;
+    brand: string;
+    score: number;
+    viewCount: number;
+    ageDays: number;
+    isOfficialStudio: boolean;
+  }
+
+  const bestByTitle = new Map<string, MultiDedupEntry>();
+  const seenIds = new Set<string>();
+
+  for (const r of sourceResults) {
+    for (const raw of r.rawVideos) {
+      if (seenIds.has(raw.id)) continue;
+      seenIds.add(raw.id);
+
+      if (isNonTrailerVideo(raw.rawTitle, false)) continue;
+
+      const durationSec = parseDurationSeconds(raw.duration);
+      // Skip micro teasers (<30s) and long non-trailers / loops (>4m30s) when duration is known
+      if (!r.fromRss && durationSec > 0 && (durationSec < 30 || durationSec > 270)) {
+        continue;
+      }
+
+      const parsed = parseIgnMovieTitle(raw.rawTitle, r.source.defaultFormat);
+      if (!parsed.title || parsed.title.length < 2) continue;
+
+      const baseScore = getMovieTrailerPriorityScore(raw.rawTitle);
+      // Prefer official studio/OTT upload slightly when both have the exact same trailer type
+      const score = baseScore + (r.source.isOfficialStudio ? 4 : 0);
+      const viewCount = parseViewCount(raw.viewsText);
+      const ageDays = estimateAgeDays(raw.publishedText);
+
+      const existing = bestByTitle.get(parsed.canonicalKey);
+      if (!existing) {
+        bestByTitle.set(parsed.canonicalKey, {
+          raw,
+          parsed,
+          brand: r.source.brand,
+          score,
+          viewCount,
+          ageDays,
+          isOfficialStudio: r.source.isOfficialStudio,
+        });
+      } else {
+        const shouldReplace =
+          score > existing.score ||
+          (score === existing.score &&
+            (r.source.isOfficialStudio !== existing.isOfficialStudio
+              ? r.source.isOfficialStudio
+              : viewCount > existing.viewCount));
+        if (shouldReplace) {
+          bestByTitle.set(parsed.canonicalKey, {
+            raw,
+            parsed,
+            brand: r.source.brand,
+            score,
+            viewCount,
+            ageDays: Math.min(existing.ageDays, ageDays),
+            isOfficialStudio: r.source.isOfficialStudio,
+          });
+        }
+      }
+    }
+  }
+
+  // Sort freshest uploads first, keep top 280 unique titles across all 28 channels
+  const deduped = Array.from(bestByTitle.values())
+    .sort((a, b) => {
+      if (Math.abs(a.ageDays - b.ageDays) >= 2) return a.ageDays - b.ageDays;
+      return b.score - a.score || b.viewCount - a.viewCount;
+    })
+    .slice(0, 280);
+
+  // Enrich missing release dates quickly (prioritize items without a date in title/RSS)
+  if (sharedApiKey) {
+    const needsEnrich = deduped
+      .filter((entry) => !detailMap.has(entry.raw.id))
+      .sort((a, b) => {
+        const aHasTitleDate = parseDateFromText(a.raw.rawTitle, a.parsed.releaseYear, null) ? 1 : 0;
+        const bHasTitleDate = parseDateFromText(b.raw.rawTitle, b.parsed.releaseYear, null) ? 1 : 0;
+        if (aHasTitleDate !== bHasTitleDate) return aHasTitleDate - bHasTitleDate;
+        return a.ageDays - b.ageDays;
+      })
+      .slice(0, 120)
+      .map((entry) => entry.raw.id);
+
+    await enrichVideoDetails(needsEnrich, sharedApiKey, sharedClientVersion, detailMap);
+  }
+
+  const trailers: TrailerItem[] = deduped.map(({raw, parsed, brand, viewCount, ageDays}) => {
+    const detail = detailMap.get(raw.id);
+    const description = detail?.description || '';
+    const publishedAt = detail?.publishedAt || new Date(Date.now() - Math.round(ageDays) * 86_400_000).toISOString();
+    const category = classifyMovieGenre(parsed.title, raw.rawTitle, description);
+    const release = extractReleaseInfo(description, parsed.releaseYear, publishedAt, raw.rawTitle);
+
+    return {
+      id: raw.id,
+      title: parsed.title,
+      rawTitle: raw.rawTitle,
+      trailerType: parsed.trailerType,
+      category,
+      format: parsed.format,
+      brand,
+      releaseDate: release.releaseDate,
+      releaseDateIso: release.releaseDateIso,
+      releaseYear: release.releaseYear,
+      isReleasedHint: release.isReleasedHint,
+      cast: parsed.cast,
+      thumbnailUrl: `https://i.ytimg.com/vi/${raw.id}/hq720.jpg`,
+      thumbnailFallbackUrl: `https://i.ytimg.com/vi/${raw.id}/hqdefault.jpg`,
+      duration: raw.duration || '',
+      viewsText: formatCompactViews(raw.viewsText, viewCount),
+      viewCount,
+      publishedText: normalizePublishedText(raw.publishedText),
+      publishedAt: detail?.publishedAt || null,
+      description: description.slice(0, 320),
+      youtubeUrl: `https://www.youtube.com/watch?v=${raw.id}`,
+    };
+  });
+
+  const genreCounts = new Map<string, number>();
+  for (const t of trailers) {
+    genreCounts.set(t.category, (genreCounts.get(t.category) || 0) + 1);
+  }
+  const genres = Array.from(genreCounts.entries())
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .map(([genre]) => genre);
+
+  return {
+    channelName: 'Official Studios, OTT & IGN',
+    channelHandle: 'Studios · OTT · IGN',
+    channelUrl: MOVIE_CHANNEL_URL,
+    fetchedAt: new Date().toISOString(),
+    totalScanned,
+    totalOfficialTrailers: trailers.length,
+    genres,
+    trailers,
+  };
+}
+
+export type SearchScope = 'film' | 'games' | 'products';
+
+const searchCache = new Map<string, {data: TrailersResponse; fetchedAtMs: number}>();
+const SEARCH_CACHE_TTL_MS = 5 * 60 * 1000;
+const SEARCH_CACHE_MAX_ENTRIES = 60;
+
+export async function searchYouTubeTrailers(
+  rawQuery: string,
+  scope: SearchScope = 'film',
+): Promise<TrailersResponse> {
+  const cleanedQuery = rawQuery
+    .replace(/[\u0000-\u001f\u007f]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 80);
+
+  if (cleanedQuery.length < 2) {
+    throw new Error('Search query must be at least 2 characters.');
+  }
+
+  const cacheKey = `${scope}:${cleanedQuery.toLowerCase()}`;
+  const cached = searchCache.get(cacheKey);
+  if (cached && Date.now() - cached.fetchedAtMs < SEARCH_CACHE_TTL_MS) {
+    return cached.data;
+  }
+
+  const suffix = /\btrailer\b/i.test(cleanedQuery)
+    ? ''
+    : scope === 'games'
+      ? ' official game trailer'
+      : scope === 'products'
+        ? ' official reveal trailer'
+        : ' official trailer';
+  const searchTerm = `${cleanedQuery}${suffix}`;
+
+  // Fixed official YouTube search endpoint filtered strictly to Videos (sp=EgIQAQ==)
+  const searchUrl = `https://www.youtube.com/results?search_query=${encodeURIComponent(searchTerm)}&sp=EgIQAQ%253D%253D`;
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 8500);
+  let html = '';
+  try {
+    const res = await fetch(searchUrl, {
+      headers: YT_HEADERS,
+      signal: controller.signal,
+    });
+    if (!res.ok) {
+      throw new Error(`YouTube search returned status ${res.status}`);
+    }
+    html = await res.text();
+  } finally {
+    clearTimeout(timer);
+  }
+
+  const dataMatch = html.match(/var ytInitialData = (\{.+?\});<\/script>/);
+  if (!dataMatch) {
+    throw new Error('Could not parse YouTube search results.');
+  }
+
+  const ytData = JSON.parse(dataMatch[1]);
+  const sections: any[] =
+    ytData?.contents?.twoColumnSearchResultsRenderer?.primaryContents?.sectionListRenderer?.contents || [];
+
+  interface SearchCandidate {
+    item: TrailerItem;
+    canonicalKey: string;
+    score: number;
+  }
+
+  const bestByKey = new Map<string, SearchCandidate>();
+  const seenIds = new Set<string>();
+  const queryLower = cleanedQuery.toLowerCase();
+  const queryTokens = queryLower.split(/\s+/).filter((t) => t.length >= 2);
+  let totalScanned = 0;
+
+  for (const sec of sections) {
+    const contents: any[] = sec?.itemSectionRenderer?.contents || [];
+    for (const c of contents) {
+      const v = c?.videoRenderer;
+      if (!v) continue;
+      totalScanned++;
+
+      const id = typeof v.videoId === 'string' ? v.videoId.trim() : '';
+      if (!YOUTUBE_VIDEO_ID_RE.test(id) || seenIds.has(id)) continue;
+      seenIds.add(id);
+
+      const rawTitle: string = v.title?.runs?.map((r: any) => r?.text || '').join('') || v.title?.simpleText || '';
+      if (!rawTitle) continue;
+
+      const channel: string = v.ownerText?.runs?.[0]?.text || '';
+      const verified = Boolean(
+        v.ownerBadges?.some((b: any) => /VERIFIED/.test(b?.metadataBadgeRenderer?.style || '')),
+      );
+      const duration: string = v.lengthText?.simpleText || '';
+      const durationSec = parseDurationSeconds(duration);
+      const viewsText: string = v.shortViewCountText?.simpleText || v.viewCountText?.simpleText || '';
+      const publishedText: string = v.publishedTimeText?.simpleText || '';
+      const description: string =
+        v.detailedMetadataSnippets?.[0]?.snippetText?.runs?.map((r: any) => r?.text || '').join('') || '';
+
+      const maxDur = scope === 'games' ? 360 : 270;
+      if (durationSec > 0 && (durationSec < 25 || durationSec > maxDur)) continue;
+
+      if (scope === 'products') {
+        if (isExcludedProductVideo(rawTitle)) continue;
+      } else {
+        if (isNonTrailerVideo(rawTitle, scope === 'games')) continue;
+      }
+
+      const parsed =
+        scope === 'games'
+          ? parseIgnGameTitle(rawTitle)
+          : scope === 'products'
+            ? (() => {
+                const p = parseProductTitleAndKey(rawTitle, channel || 'Product');
+                return {
+                  title: p.title,
+                  canonicalKey: p.canonicalKey,
+                  trailerType: 'Product Reveal',
+                  releaseYear: null,
+                  releaseHintText: '',
+                  cast: [],
+                  format: 'Product' as MediaFormat,
+                };
+              })()
+            : parseIgnMovieTitle(rawTitle);
+
+      if (!parsed.title || parsed.title.length < 2) continue;
+
+      const viewCount = parseViewCount(viewsText);
+      const ageDays = estimateAgeDays(publishedText);
+      const publishedAtIso = publishedText
+        ? new Date(Date.now() - Math.round(ageDays) * 86_400_000).toISOString()
+        : null;
+
+      let score =
+        scope === 'games'
+          ? getGameTrailerPriorityScore(rawTitle)
+          : scope === 'products'
+            ? getProductRevealScore(rawTitle, durationSec)
+            : getMovieTrailerPriorityScore(rawTitle);
+
+      if (verified) score += 16;
+      if (scope === 'film' && KNOWN_OFFICIAL_FILM_CHANNELS.test(channel)) score += 22;
+      if (/fan|concept|parody|react|clip|preview|scene/i.test(channel)) score -= 35;
+
+      const haystackLower = `${parsed.title} ${rawTitle} ${channel}`.toLowerCase();
+      const matchedTokens = queryTokens.filter((t) => haystackLower.includes(t)).length;
+      if (queryTokens.length > 0 && matchedTokens === 0) continue;
+      score += matchedTokens * 8;
+      if (parsed.title.toLowerCase().includes(queryLower)) score += 18;
+      if (viewCount >= 1_000_000) score += 10;
+      else if (viewCount >= 100_000) score += 5;
+
+      const category =
+        scope === 'games'
+          ? classifyGameGenre(parsed.title, rawTitle, description)
+          : scope === 'products'
+            ? classifyProductCategory(parsed.title, rawTitle, 'Gadgets')
+            : classifyMovieGenre(parsed.title, rawTitle, description);
+
+      let release = extractReleaseInfo(description, parsed.releaseYear, publishedAtIso, rawTitle);
+      if (parsed.releaseYear && parsed.releaseYear < 2024) {
+        release = {
+          releaseDate: String(parsed.releaseYear),
+          releaseDateIso: toIsoDate(parsed.releaseYear, 6, 15),
+          releaseYear: parsed.releaseYear,
+          isReleasedHint: true,
+        };
+      } else if (scope === 'products' && ageDays >= 1) {
+        const dt = formatDateFromAgeDays(ageDays);
+        release = {
+          releaseDate: dt.label,
+          releaseDateIso: dt.iso,
+          releaseYear: dt.year,
+          isReleasedHint: true,
+        };
+      }
+
+      const platformInfo =
+        scope === 'games' ? detectGamePlatforms(parsed.title, rawTitle, description) : null;
+
+      const item: TrailerItem = {
+        id,
+        title: parsed.title,
+        rawTitle,
+        trailerType: parsed.trailerType,
+        category,
+        format: parsed.format,
+        brand: channel || undefined,
+        ...(platformInfo ? {platforms: platformInfo.platforms, isXbox: platformInfo.isXbox} : {}),
+        releaseDate: release.releaseDate,
+        releaseDateIso: release.releaseDateIso,
+        releaseYear: release.releaseYear,
+        isReleasedHint: release.isReleasedHint,
+        cast: parsed.cast,
+        thumbnailUrl: `https://i.ytimg.com/vi/${id}/hq720.jpg`,
+        thumbnailFallbackUrl: `https://i.ytimg.com/vi/${id}/hqdefault.jpg`,
+        duration: duration || '',
+        viewsText: formatCompactViews(viewsText, viewCount),
+        viewCount,
+        publishedText: normalizePublishedText(publishedText),
+        publishedAt: publishedAtIso,
+        description: description.slice(0, 320),
+        youtubeUrl: `https://www.youtube.com/watch?v=${id}`,
+      };
+
+      const existing = bestByKey.get(parsed.canonicalKey);
+      if (!existing || score > existing.score || (score === existing.score && viewCount > existing.item.viewCount)) {
+        bestByKey.set(parsed.canonicalKey, {
+          item,
+          canonicalKey: parsed.canonicalKey,
+          score,
+        });
+      }
+    }
+  }
+
+  const trailers = Array.from(bestByKey.values())
+    .sort((a, b) => b.score - a.score || b.item.viewCount - a.item.viewCount)
+    .slice(0, 12)
+    .map((entry) => entry.item);
+
+  const genreCounts = new Map<string, number>();
+  for (const t of trailers) {
+    genreCounts.set(t.category, (genreCounts.get(t.category) || 0) + 1);
+  }
+  const genres = Array.from(genreCounts.entries())
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .map(([g]) => g);
+
+  const result: TrailersResponse = {
+    channelName: `YouTube Search: ${cleanedQuery}`,
+    channelHandle: 'YouTube',
+    channelUrl: `https://www.youtube.com/results?search_query=${encodeURIComponent(searchTerm)}`,
+    fetchedAt: new Date().toISOString(),
+    totalScanned,
+    totalOfficialTrailers: trailers.length,
+    genres,
+    trailers,
+  };
+
+  if (searchCache.size >= SEARCH_CACHE_MAX_ENTRIES) {
+    const oldestKey = searchCache.keys().next().value;
+    if (oldestKey) searchCache.delete(oldestKey);
+  }
+  searchCache.set(cacheKey, {data: result, fetchedAtMs: Date.now()});
+
+  return result;
+}
+
 export function getMovieTrailersFeed(forceRefresh = false): Promise<TrailersResponse> {
-  return getCachedFeed(
-    movieCache,
-    () =>
-      fetchChannelTrailers({
-        mode: 'movies',
-        channelHandle: MOVIE_CHANNEL_HANDLE,
-        channelUrl: MOVIE_CHANNEL_URL,
-        videosUrl: MOVIE_CHANNEL_VIDEOS_URL,
-        defaultChannelId: DEFAULT_MOVIE_CHANNEL_ID,
-        fallbackName: 'IGN Movie Trailers',
-        continuationPages: 6,
-      }),
-    forceRefresh,
-  );
+  return getCachedFeed(movieCache, fetchMultiSourceFilmTrailers, forceRefresh);
 }
 
 export function getGameTrailersFeed(forceRefresh = false): Promise<TrailersResponse> {
